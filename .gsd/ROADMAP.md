@@ -72,14 +72,14 @@ updated: 2026-12-05T18:45:00+06:00
 ---
 
 ### Phase 5: Live Status Tracking, Human-in-the-Loop & QA Suite (Days 18–21, `v0.5`)
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 **Objective:** Realtime status tracking, human-in-the-loop AI overrides & duplicate merge/unmerge, and comprehensive automated testing & security audit.
 **Depends on:** Phase 4
 
 **Tasks:**
-- [ ] Task 5.1: `PATCH /api/reports/:id/status`, `status_history` audit trail, and Supabase Realtime live updates on reporter & volunteer views
-- [ ] Task 5.2: `POST /api/reports/:id/ai-feedback` and `POST /api/duplicates/:id/confirm` (merge/unmerge)
-- [ ] Task 5.3: Full QA & Security gates: pytest integration, Vitest, Playwright E2E (`report -> accept -> rescued`), Locust/k6 load test, and security audit
+- [x] Task 5.1: `PATCH /api/reports/:id/status`, `status_history` audit trail, and Supabase Realtime live updates on reporter & volunteer views
+- [x] Task 5.2: `POST /api/reports/:id/ai-feedback` and `POST /api/duplicates/:id/confirm` (merge/unmerge)
+- [x] Task 5.3: Full QA & Security gates: pytest integration, Vitest, Playwright E2E (`report -> accept -> rescued`), Locust/k6 load test, and security audit
 
 ---
 
@@ -103,5 +103,5 @@ updated: 2026-12-05T18:45:00+06:00
 | 2. DB, Auth & UI Shell | ✅ Complete | 3/3 | `v0.2.0` |
 | 3. Reporting & AI Triage | ✅ Complete | 3/3 | `v0.3.0` |
 | 4. Map & Volunteer Dispatch | ✅ Complete | 3/3 | `v0.4.0` |
-| 5. Realtime, HITL & QA | ⬜ Not Started | 0/3 | `v0.5` |
+| 5. Realtime, HITL & QA | ✅ Complete | 3/3 | `v0.5.0` |
 | 6. Eval & Deployment | ⬜ Not Started | 0/3 | `v1.0` |

@@ -7,6 +7,7 @@ import {
   MapPin,
   Mic,
   MicOff,
+  Radio,
   RefreshCw,
   Send,
   Sparkles,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { LeafletMap } from '../components/LeafletMap';
 import { useAuth } from '../context/useAuth';
+import { useRealtimeReports } from '../hooks/useRealtimeReports';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import {
   ApiError,
@@ -112,6 +114,24 @@ export function ReportPage() {
   const [aiSuggestion, setAiSuggestion] = useState<AITriageSuggestion | null>(
     null,
   );
+
+  const { isLive: isRealtimeLive } = useRealtimeReports({
+    enabled: Boolean(submittedReport?.id),
+    onReportChange: (payload) => {
+      const updated = payload.new as { id?: string; status?: string } | null;
+      if (
+        updated &&
+        submittedReport?.id &&
+        updated.id === submittedReport.id &&
+        typeof updated.status === 'string'
+      ) {
+        const nextStatus = updated.status;
+        setSubmittedReport((prev) =>
+          prev ? { ...prev, status: nextStatus } : prev,
+        );
+      }
+    },
+  });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const selectionGenRef = useRef(0);
@@ -694,6 +714,33 @@ export function ReportPage() {
           </button>
         </form>
       </section>
+
+      {submittedReport && (
+        <section
+          className="card"
+          aria-labelledby="latest-report-status-heading"
+        >
+          <div className="report-header-row">
+            <h2 id="latest-report-status-heading">
+              {t('report.latestStatusHeading')}
+            </h2>
+            <span className="pill-badge realtime-badge" role="status">
+              <Radio size={14} aria-hidden="true" />
+              {isRealtimeLive
+                ? t('report.realtimeLive')
+                : t('report.realtimeOffline')}
+            </span>
+          </div>
+          <div className="report-header-row">
+            <span className="field-hint">
+              {t('report.latestStatusId', { id: submittedReport.id })}
+            </span>
+            <span className="size-badge" data-testid="latest-report-status">
+              {t('report.latestStatusLabel')}: {submittedReport.status}
+            </span>
+          </div>
+        </section>
+      )}
 
       {aiSuggestion && (
         <section

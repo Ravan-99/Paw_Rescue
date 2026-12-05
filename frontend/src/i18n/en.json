@@ -116,7 +116,12 @@
     "aiConfidence": "Confidence",
     "aiNoAnimal": "No animal clearly detected in photo — routed for human review.",
     "aiUnknown": "Unknown",
-    "reportSavedSuccess": "Rescue report submitted successfully (ID: {{id}})."
+    "reportSavedSuccess": "Rescue report submitted successfully (ID: {{id}}).",
+    "latestStatusHeading": "Latest Report Status",
+    "latestStatusId": "Report ID: {{id}}",
+    "latestStatusLabel": "Current Status",
+    "realtimeLive": "Live status tracking active",
+    "realtimeOffline": "Live status tracking unavailable"
   },
   "map": {
     "title": "Live Rescue Map",
@@ -140,7 +145,10 @@
     "emptyList": "No rescue reports match this filter yet.",
     "loadError": "Could not load reports: {{message}}",
     "loadErrorFallback": "Failed to load public reports.",
-    "coarseCoords": "Coarse location: {{lat}}, {{lng}}"
+    "coarseCoords": "Coarse location: {{lat}}, {{lng}}",
+    "realtimeLive": "Live updates active",
+    "realtimeConnecting": "Connecting live updates...",
+    "realtimeOffline": "Live updates inactive"
   },
   "volunteer": {
     "title": "Volunteer Dashboard",
@@ -179,7 +187,42 @@
     "acceptRescue": "Accept Rescue",
     "accepting": "Accepting...",
     "acceptSuccess": "Rescue accepted (Report ID: {{id}}).",
-    "acceptErrorFallback": "Could not accept rescue report."
+    "acceptErrorFallback": "Could not accept rescue report.",
+    "statusControlsLabel": "Update Status",
+    "statusNoteLabel": "Status note (optional)",
+    "statusNotePlaceholder": "e.g. Volunteer en route, animal stabilized...",
+    "markInProgress": "In Progress",
+    "markRescued": "Rescued",
+    "markCancelled": "Cancelled",
+    "updatingStatus": "Updating...",
+    "statusUpdateSuccess": "Status updated to {{status}} (Report ID: {{id}}).",
+    "statusUpdateErrorFallback": "Could not update report status.",
+    "aiOverrideHeading": "AI Override / Confirm (Human-in-the-Loop)",
+    "aiOverrideToggle": "Override / Confirm AI",
+    "aiOverrideClose": "Hide AI Override",
+    "aiOverrideFieldLabel": "Field to review",
+    "aiOverrideFields": {
+      "species": "Species",
+      "condition": "Condition",
+      "severity": "Severity (0–1)"
+    },
+    "aiOverrideValueLabel": "Human value",
+    "aiOverrideSpeciesPlaceholder": "e.g. dog, cat, bird",
+    "aiOverrideSeverityPlaceholder": "0.0 to 1.0 (e.g. 0.85)",
+    "aiOverrideSubmit": "Save Human Override",
+    "aiOverrideConfirm": "Confirm AI Value",
+    "aiOverrideSubmitting": "Saving feedback...",
+    "aiOverrideSuccess": "Human feedback saved for {{field}} (Report ID: {{id}}).",
+    "aiOverrideErrorFallback": "Could not save AI feedback.",
+    "aiOverrideRequired": "Please enter a valid human value before saving.",
+    "duplicatesHeading": "Potential Duplicate Reports",
+    "duplicateMatchInfo": "Report {{id}} · {{similarity}}% match · {{distance}} m away",
+    "mergeDuplicate": "Merge",
+    "unmergeDuplicate": "Unmerge",
+    "processingDuplicate": "Processing...",
+    "duplicateMergeSuccess": "Merged report {{id}} as duplicate of {{target}}.",
+    "duplicateUnmergeSuccess": "Unmerged duplicate link with {{target}}.",
+    "duplicateErrorFallback": "Could not update duplicate link."
   },
   "auth": {
     "signInTitle": "Sign In to PawRescue",
