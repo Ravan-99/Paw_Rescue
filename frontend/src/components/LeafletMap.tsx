@@ -19,9 +19,14 @@ export interface LeafletMapProps {
   markers?: LeafletMapMarker[];
   selectedLocation?: GeoPoint | null;
   onLocationSelect?: (lat: number, lng: number) => void;
+  onMarkerClick?: (markerId: string) => void;
+  activeMarkerId?: string | null;
+  routePoints?: GeoPoint[];
+  variant?: 'light' | 'dark';
   ariaLabel?: string;
   height?: string;
   interactiveHint?: string;
+  className?: string;
 }
 
 const DEFAULT_CENTER: GeoPoint = { lat: 23.8103, lng: 90.4125 };
@@ -57,19 +62,30 @@ export function LeafletMap({
   markers = [],
   selectedLocation = null,
   onLocationSelect,
+  onMarkerClick,
+  activeMarkerId = null,
+  routePoints = [],
+  variant = 'light',
   ariaLabel = 'Interactive map',
   height = '360px',
   interactiveHint,
+  className,
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const pickerLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const onLocationSelectRef = useRef(onLocationSelect);
+  const onMarkerClickRef = useRef(onMarkerClick);
 
   useEffect(() => {
     onLocationSelectRef.current = onLocationSelect;
   }, [onLocationSelect]);
+
+  useEffect(() => {
+    onMarkerClickRef.current = onMarkerClick;
+  }, [onMarkerClick]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -80,14 +96,18 @@ export function LeafletMap({
       map = L.map(container, {
         center: [center.lat, center.lng],
         zoom,
-        zoomControl: true,
+        zoomControl: variant !== 'dark',
       });
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
+      const tileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      const attribution = '&copy; OpenStreetMap contributors';
+
+      L.tileLayer(tileUrl, {
+        attribution,
         maxZoom: 19,
       }).addTo(map);
 
+      routeLayerRef.current = L.layerGroup().addTo(map);
       markersLayerRef.current = L.layerGroup().addTo(map);
       pickerLayerRef.current = L.layerGroup().addTo(map);
 
@@ -114,10 +134,11 @@ export function LeafletMap({
       mapRef.current = null;
       markersLayerRef.current = null;
       pickerLayerRef.current = null;
+      routeLayerRef.current = null;
     };
     // Initialize map once; center/zoom updates are handled in separate effects
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [variant]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -139,13 +160,32 @@ export function LeafletMap({
         if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)) {
           continue;
         }
-        const color = getMarkerColor(item);
+        const isSelected = activeMarkerId === item.id;
+        const color = isSelected ? '#FFD60A' : getMarkerColor(item);
+
+        if (isSelected) {
+          L.circleMarker([item.lat, item.lng], {
+            radius: 28,
+            color: '#FFD60A',
+            fillColor: '#FFD60A',
+            fillOpacity: 0.14,
+            weight: 1,
+          }).addTo(layer);
+          L.circleMarker([item.lat, item.lng], {
+            radius: 18,
+            color: '#FFD60A',
+            fillColor: '#FFD60A',
+            fillOpacity: 0.28,
+            weight: 1.5,
+          }).addTo(layer);
+        }
+
         const circle = L.circleMarker([item.lat, item.lng], {
-          radius: 9,
-          color,
+          radius: isSelected ? 10 : 8,
+          color: isSelected ? '#FFFFFF' : color,
           fillColor: color,
-          fillOpacity: 0.78,
-          weight: 2,
+          fillOpacity: 0.92,
+          weight: isSelected ? 3 : 2,
         });
 
         const popupParts = [`<strong>${escapeHtml(item.title)}</strong>`];
@@ -156,12 +196,48 @@ export function LeafletMap({
           popupParts.push(`<div>${escapeHtml(item.subtitle)}</div>`);
         }
         circle.bindPopup(popupParts.join(''));
+        circle.on('click', () => {
+          onMarkerClickRef.current?.(item.id);
+        });
         circle.addTo(layer);
       }
     } catch {
       // ignore in jsdom
     }
-  }, [markers]);
+  }, [markers, activeMarkerId]);
+
+  useEffect(() => {
+    const layer = routeLayerRef.current;
+    if (!layer) return;
+
+    try {
+      layer.clearLayers();
+      const valid = routePoints.filter(
+        (pt) => Number.isFinite(pt.lat) && Number.isFinite(pt.lng),
+      );
+      if (valid.length >= 2) {
+        const latLngs = valid.map((pt) => [pt.lat, pt.lng] as [number, number]);
+        // Outer glow
+        L.polyline(latLngs, {
+          color: '#FFD60A',
+          weight: 12,
+          opacity: 0.25,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(layer);
+        // Core yellow route line
+        L.polyline(latLngs, {
+          color: '#FFD60A',
+          weight: 4.5,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(layer);
+      }
+    } catch {
+      // ignore in jsdom
+    }
+  }, [routePoints]);
 
   useEffect(() => {
     const layer = pickerLayerRef.current;
@@ -193,11 +269,20 @@ export function LeafletMap({
   }, [selectedLocation]);
 
   return (
-    <div className="leaflet-map-wrapper">
+    <div
+      className={
+        className
+          ? `leaflet-map-wrapper ${variant === 'dark' ? 'leaflet-dark-tiles' : ''} ${className}`
+          : `leaflet-map-wrapper ${variant === 'dark' ? 'leaflet-dark-tiles' : ''}`
+      }
+    >
       <div
         ref={containerRef}
         className="leaflet-map-container"
-        style={{ height }}
+        style={{
+          height,
+          backgroundColor: variant === 'dark' ? '#0F0F0F' : undefined,
+        }}
         role="region"
         aria-label={ariaLabel}
         data-testid="leaflet-map"

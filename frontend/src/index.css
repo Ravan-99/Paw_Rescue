@@ -688,6 +688,10 @@ body {
   gap: 0.35rem;
 }
 
+.leaflet-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) grayscale(40%);
+}
+
 .location-search-row {
   display: flex;
   gap: 0.5rem;

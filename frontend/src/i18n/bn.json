@@ -231,7 +231,18 @@
     "coarseCoords": "আনুমানিক অবস্থান: {{lat}}, {{lng}}",
     "realtimeLive": "লাইভ আপডেট চালু",
     "realtimeConnecting": "লাইভ আপডেট সংযুক্ত হচ্ছে...",
-    "realtimeOffline": "লাইভ আপডেট নিষ্ক্রিয়"
+    "realtimeOffline": "লাইভ আপডেট নিষ্ক্রিয়",
+    "backLabel": "পেছনে",
+    "locationTile": "অবস্থান",
+    "distanceTile": "দূরত্ব",
+    "waitingTile": "অপেক্ষা",
+    "conditionTile": "অবস্থা",
+    "startRescue": "উদ্ধার শুরু করুন",
+    "reportAnimalCta": "প্রাণী রিপোর্ট করুন",
+    "openList": "সব কেস দেখুন",
+    "coarseAreaTag": "আনুমানিক এলাকা · ~৩০০–৫০০ মি.",
+    "exactPinTag": "সঠিক পিন · কেবল যাচাইকৃত",
+    "demoModeNotice": "ঢাকার নমুনা কেস দেখানো হচ্ছে (এপিআই অফলাইন)।"
   },
   "volunteer": {
     "title": "স্বেচ্ছাসেবক ড্যাশবোর্ড",

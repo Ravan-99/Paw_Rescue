@@ -231,7 +231,18 @@
     "coarseCoords": "Coarse location: {{lat}}, {{lng}}",
     "realtimeLive": "Live updates active",
     "realtimeConnecting": "Connecting live updates...",
-    "realtimeOffline": "Live updates inactive"
+    "realtimeOffline": "Live updates inactive",
+    "backLabel": "Back",
+    "locationTile": "Location",
+    "distanceTile": "Distance",
+    "waitingTile": "Waiting",
+    "conditionTile": "Condition",
+    "startRescue": "Start rescue",
+    "reportAnimalCta": "Report an animal",
+    "openList": "View all cases",
+    "coarseAreaTag": "Coarse area · ~300–500 m",
+    "exactPinTag": "Exact pin · verified only",
+    "demoModeNotice": "Showing Dhaka demo cases (API offline)."
   },
   "volunteer": {
     "title": "Volunteer Dashboard",
