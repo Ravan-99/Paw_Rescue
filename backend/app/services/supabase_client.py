@@ -37,17 +37,35 @@ def _format_vector(embedding: list[float] | None) -> str | None:
     return "[" + ",".join(f"{val:.6f}" for val in embedding) + "]"
 
 
-def _parse_geo_point(
-    raw: Any, fallback_lat: float, fallback_lng: float, seed: str
-) -> dict[str, float]:
-    """Extract {lat, lng} from PostgREST GeoJSON or fallback to local coarsening."""
+def _parse_exact_geo_point(raw: Any) -> dict[str, float] | None:
+    """Extract {lat, lng} from a dict or GeoJSON Point, returning None if unavailable."""
     if isinstance(raw, dict):
         if "lat" in raw and "lng" in raw:
             return {"lat": float(raw["lat"]), "lng": float(raw["lng"])}
         coords = raw.get("coordinates")
         if isinstance(coords, list) and len(coords) >= 2:
             return {"lat": float(coords[1]), "lng": float(coords[0])}
+    return None
+
+
+def _parse_geo_point(
+    raw: Any, fallback_lat: float, fallback_lng: float, seed: str
+) -> dict[str, float]:
+    """Extract {lat, lng} from PostgREST GeoJSON or fallback to local coarsening."""
+    parsed = _parse_exact_geo_point(raw)
+    if parsed is not None:
+        return parsed
     return coarsen_coordinates(fallback_lat, fallback_lng, seed=seed)
+
+
+def _parse_content_range_total(header_val: str | None, fallback: int) -> int:
+    """Extract total row count from PostgREST Content-Range header (e.g. '0-19/42')."""
+    if not header_val or "/" not in header_val:
+        return fallback
+    total_part = header_val.rsplit("/", 1)[-1].strip()
+    if total_part.isdigit():
+        return int(total_part)
+    return fallback
 
 
 class SupabaseClient:
@@ -87,6 +105,17 @@ class SupabaseClient:
         """Return True when both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set."""
         url, key = self._resolve_config()
         return bool(url and key)
+
+    def _require_configured(self) -> tuple[str, str]:
+        """Return (url, service_role_key) or raise 503 PERSISTENCE_UNAVAILABLE."""
+        url, key = self._resolve_config()
+        if not url or not key:
+            raise APIError(
+                "PERSISTENCE_UNAVAILABLE",
+                "Database persistence is not configured",
+                503,
+            )
+        return url, key
 
     def _headers(self, key: str, prefer: str | None = None) -> dict[str, str]:
         headers = {
@@ -405,6 +434,356 @@ class SupabaseClient:
         except httpx.HTTPError as exc:
             logger.warning("Failed to download storage object %s: %s", clean_path, exc)
             return None
+
+    def list_public_reports(
+        self,
+        *,
+        status: str | None = None,
+        page: int = 1,
+        per_page: int = 20,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """List privacy-safe reports from public_reports_view (coarse location only)."""
+        url, key = self._require_configured()
+        params: dict[str, str | int] = {
+            "select": (
+                "id,description,species,condition,severity,ai_confidence,"
+                "is_ai_suggestion,coarse_location,address_label,status,created_at"
+            ),
+            "order": "created_at.desc",
+            "limit": per_page,
+            "offset": (page - 1) * per_page,
+        }
+        if status:
+            params["status"] = f"eq.{status}"
+
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/public_reports_view",
+                headers=self._headers(key, prefer="count=exact"),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to list public reports: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to list reports", 502) from exc
+
+        total = _parse_content_range_total(resp.headers.get("Content-Range"), len(rows))
+        normalized: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            coarse = _parse_exact_geo_point(row.get("coarse_location"))
+            if coarse is None:
+                continue
+            normalized.append(
+                {
+                    "id": str(row["id"]),
+                    "description": row.get("description"),
+                    "species": row.get("species"),
+                    "condition": row["condition"],
+                    "severity": row.get("severity"),
+                    "ai_confidence": row.get("ai_confidence"),
+                    "is_ai_suggestion": bool(row.get("is_ai_suggestion", True)),
+                    "coarse_location": coarse,
+                    "address_label": row.get("address_label"),
+                    "status": row["status"],
+                    "image_urls": row.get("image_urls") or [],
+                    "created_at": str(row["created_at"]),
+                }
+            )
+        return normalized, total
+
+    def get_report_by_id(self, report_id: str) -> dict[str, Any] | None:
+        """Fetch a single report by ID, including reporter_id and exact location."""
+        url, key = self._require_configured()
+        params = {
+            "id": f"eq.{report_id}",
+            "select": (
+                "id,reporter_id,description,species,condition,severity,ai_confidence,"
+                "is_ai_suggestion,location,coarse_location,address_label,status,"
+                "created_at,report_images(storage_path)"
+            ),
+            "limit": 1,
+        }
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/reports",
+                headers=self._headers(key),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch report %s: %s", report_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch report", 502) from exc
+
+        if not rows or not isinstance(rows[0], dict):
+            return None
+
+        row = rows[0]
+        raw_images = row.get("report_images")
+        image_urls = (
+            [
+                str(img["storage_path"])
+                for img in raw_images
+                if isinstance(img, dict) and img.get("storage_path")
+            ]
+            if isinstance(raw_images, list)
+            else (row.get("image_urls") or [])
+        )
+        exact = _parse_exact_geo_point(row.get("location"))
+        coarse = _parse_exact_geo_point(row.get("coarse_location"))
+        if coarse is None and exact is not None:
+            coarse = coarsen_coordinates(exact["lat"], exact["lng"], seed=str(row["id"]))
+
+        return {
+            "id": str(row["id"]),
+            "reporter_id": str(row["reporter_id"]) if row.get("reporter_id") else None,
+            "description": row.get("description"),
+            "species": row.get("species"),
+            "condition": row["condition"],
+            "severity": row.get("severity"),
+            "ai_confidence": row.get("ai_confidence"),
+            "is_ai_suggestion": bool(row.get("is_ai_suggestion", True)),
+            "coarse_location": coarse,
+            "exact_location": exact,
+            "address_label": row.get("address_label"),
+            "status": row["status"],
+            "image_urls": image_urls,
+            "created_at": str(row["created_at"]),
+        }
+
+    def get_nearby_reports(
+        self,
+        *,
+        lat: float,
+        lng: float,
+        radius_km: float = 10.0,
+    ) -> list[dict[str, Any]]:
+        """Query the get_nearby_reports RPC for ranked reports with exact coordinates."""
+        url, key = self._require_configured()
+        payload = {
+            "query_lat": lat,
+            "query_lng": lng,
+            "radius_km": radius_km,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/get_nearby_reports",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch nearby reports: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch nearby reports", 502) from exc
+
+        results: list[dict[str, Any]] = []
+        for item in rows:
+            if not isinstance(item, dict) or "id" not in item:
+                continue
+            exact = _parse_exact_geo_point(item.get("exact_location"))
+            if exact is None and "exact_lat" in item and "exact_lng" in item:
+                exact = {"lat": float(item["exact_lat"]), "lng": float(item["exact_lng"])}
+            coarse = _parse_exact_geo_point(item.get("coarse_location"))
+            if coarse is None and "coarse_lat" in item and "coarse_lng" in item:
+                coarse = {"lat": float(item["coarse_lat"]), "lng": float(item["coarse_lng"])}
+            if exact is None or coarse is None:
+                continue
+
+            results.append(
+                {
+                    "id": str(item["id"]),
+                    "description": item.get("description"),
+                    "species": item.get("species"),
+                    "condition": item["condition"],
+                    "severity": item.get("severity"),
+                    "ai_confidence": item.get("ai_confidence"),
+                    "is_ai_suggestion": bool(item.get("is_ai_suggestion", True)),
+                    "coarse_location": coarse,
+                    "exact_location": exact,
+                    "address_label": item.get("address_label"),
+                    "status": item["status"],
+                    "image_urls": item.get("image_urls") or [],
+                    "created_at": str(item["created_at"]),
+                    "distance_km": (
+                        float(item["distance_km"]) if item.get("distance_km") is not None else None
+                    ),
+                    "priority_score": (
+                        float(item["priority_score"])
+                        if item.get("priority_score") is not None
+                        else None
+                    ),
+                    "duplicate_candidates": item.get("duplicate_candidates") or [],
+                }
+            )
+        return results
+
+    def accept_report(self, *, report_id: str, volunteer_id: str) -> dict[str, Any]:
+        """Atomically accept a Pending report via accept_report_atomic RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_report_id": report_id,
+            "p_volunteer_id": volunteer_id,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/accept_report_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call accept_report_atomic: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to accept report", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "REPORT_ALREADY_CLAIMED" in err_text:
+                raise APIError(
+                    "REPORT_ALREADY_CLAIMED",
+                    "Report has already been accepted or closed",
+                    409,
+                )
+            logger.error("accept_report_atomic returned %s: %s", resp.status_code, err_text)
+            raise APIError("DATABASE_ERROR", "Failed to accept report", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "id" not in row:
+            raise APIError("DATABASE_ERROR", "Unexpected response from accept_report_atomic", 502)
+        return {"id": str(row["id"]), "status": str(row.get("status", "Accepted"))}
+
+    def register_volunteer(
+        self,
+        *,
+        user_id: str,
+        role: str,
+        full_name: str,
+        phone: str | None = None,
+        organization_name: str | None = None,
+        language: str = "en",
+    ) -> dict[str, Any]:
+        """Register or update a volunteer/organization profile (pending admin verification)."""
+        url, key = self._require_configured()
+
+        org_id: str | None = None
+        if organization_name:
+            org_payload: dict[str, Any] = {
+                "name": organization_name,
+                "is_verified": False,
+            }
+            if phone is not None:
+                org_payload["phone"] = phone
+            try:
+                org_resp = httpx.post(
+                    f"{url}/rest/v1/organizations",
+                    headers=self._headers(key, prefer="return=representation"),
+                    json=org_payload,
+                    timeout=self._timeout,
+                )
+                org_resp.raise_for_status()
+                org_rows = org_resp.json()
+                org_row = org_rows[0] if isinstance(org_rows, list) and org_rows else org_rows
+                if isinstance(org_row, dict) and org_row.get("id"):
+                    org_id = str(org_row["id"])
+            except httpx.HTTPError as exc:
+                logger.error("Failed to create organization record: %s", exc)
+                raise APIError("DATABASE_ERROR", "Failed to register organization", 502) from exc
+
+        profile_payload: dict[str, Any] = {
+            "id": user_id,
+            "role": role,
+            "full_name": full_name,
+            "is_verified": False,
+            "language": language,
+        }
+        if phone is not None:
+            profile_payload["phone"] = phone
+        if org_id is not None:
+            profile_payload["org_id"] = org_id
+
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(
+                    key,
+                    prefer="resolution=merge-duplicates,return=representation",
+                ),
+                params={"on_conflict": "id"},
+                json=profile_payload,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            row = rows[0] if isinstance(rows, list) and rows else rows
+            if not isinstance(row, dict):
+                raise APIError("DATABASE_ERROR", "Unexpected response from profiles upsert", 502)
+            return row
+        except httpx.HTTPError as exc:
+            logger.error("Failed to register volunteer profile %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to register volunteer profile", 502) from exc
+
+    def verify_volunteer(self, *, profile_id: str, is_verified: bool) -> dict[str, Any]:
+        """Update is_verified on a volunteer or organization profile."""
+        url, key = self._require_configured()
+        try:
+            resp = httpx.patch(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key, prefer="return=representation"),
+                params={"id": f"eq.{profile_id}"},
+                json={"is_verified": is_verified},
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to verify profile %s: %s", profile_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to update verification status", 502) from exc
+
+        if not isinstance(rows, list) or not rows:
+            raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
+        return rows[0]
+
+    def is_user_verified_rescuer(self, user_id: str) -> bool:
+        """Return True iff user is verified with role in (volunteer, organization, admin)."""
+        url, key = self._require_configured()
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={
+                    "id": f"eq.{user_id}",
+                    "select": "role,is_verified",
+                    "limit": 1,
+                },
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to check rescuer verification for %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to verify rescuer status", 502) from exc
+
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            return False
+
+        profile = rows[0]
+        return bool(profile.get("is_verified")) and profile.get("role") in {
+            "volunteer",
+            "organization",
+            "admin",
+        }
 
 
 _default_client: SupabaseClient | None = None

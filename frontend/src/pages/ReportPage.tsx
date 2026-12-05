@@ -14,16 +14,19 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { LeafletMap } from '../components/LeafletMap';
 import { useAuth } from '../context/useAuth';
 import { useVoiceInput } from '../hooks/useVoiceInput';
 import {
   ApiError,
   createReport,
   getApiBaseUrl,
+  reverseGeocode,
   runAiTriage,
   uploadReportImage,
   type AITriageSuggestion,
   type ConditionType,
+  type GeoPoint,
   type PublicReportSummary,
 } from '../lib/api';
 import {
@@ -112,6 +115,20 @@ export function ReportPage() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const selectionGenRef = useRef(0);
+
+  const parsedLat = Number.parseFloat(latInput);
+  const parsedLng = Number.parseFloat(lngInput);
+  const selectedGeoPoint: GeoPoint | null =
+    latInput.trim() !== '' &&
+    lngInput.trim() !== '' &&
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLng) &&
+    parsedLat >= -90 &&
+    parsedLat <= 90 &&
+    parsedLng >= -180 &&
+    parsedLng <= 180
+      ? { lat: parsedLat, lng: parsedLng }
+      : null;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -209,6 +226,28 @@ export function ReportPage() {
     startListening();
   }
 
+  async function tryReverseGeocode(lat: number, lng: number) {
+    if (!isOnline) {
+      return;
+    }
+    try {
+      const result = await reverseGeocode(lat, lng);
+      const label = (result.address_label ?? result.display_name ?? '').trim();
+      if (label) {
+        setAddressLabel(label);
+      }
+    } catch {
+      // Gracefully ignore reverse geocoding errors
+    }
+  }
+
+  function handleMapLocationSelect(lat: number, lng: number) {
+    setGpsError(null);
+    setLatInput(lat.toFixed(6));
+    setLngInput(lng.toFixed(6));
+    void tryReverseGeocode(lat, lng);
+  }
+
   function handleUseMyGps() {
     setGpsError(null);
 
@@ -220,9 +259,12 @@ export function ReportPage() {
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setLatInput(position.coords.latitude.toFixed(6));
-        setLngInput(position.coords.longitude.toFixed(6));
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        setLatInput(lat.toFixed(6));
+        setLngInput(lng.toFixed(6));
         setIsLocating(false);
+        void tryReverseGeocode(lat, lng);
       },
       (err) => {
         setGpsError(t('report.gpsError', { message: err.message }));
@@ -570,6 +612,15 @@ export function ReportPage() {
                 <span>{gpsError}</span>
               </div>
             )}
+
+            <LeafletMap
+              selectedLocation={selectedGeoPoint}
+              center={selectedGeoPoint ?? undefined}
+              onLocationSelect={handleMapLocationSelect}
+              ariaLabel={t('report.mapPickerAriaLabel')}
+              height="260px"
+              interactiveHint={t('report.mapPickerHint')}
+            />
 
             <div className="coord-grid">
               <div className="form-group">

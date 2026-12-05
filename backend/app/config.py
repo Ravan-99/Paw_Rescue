@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     ai_enabled: bool = Field(default=False)
     log_level: str = Field(default="INFO")
+    nominatim_user_agent: str = Field(default="PawRescue/0.1.0 (contact@pawrescue.org)")
 
     @property
     def cors_origins_list(self) -> list[str] | str:

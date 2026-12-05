@@ -60,14 +60,14 @@ updated: 2026-12-05T18:45:00+06:00
 ---
 
 ### Phase 4: Geospatial Map, Volunteer Coordination & Dispatch (Days 14–17, `v0.4`)
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 **Objective:** Public coarse Leaflet map, Nominatim reverse geocoding, volunteer/org verification, PostGIS `ST_DWithin` nearby ranked dashboard ($S_{ij}$), and case acceptance.
 **Depends on:** Phase 3
 
 **Tasks:**
-- [ ] Task 4.1: Public Leaflet map (`GET /api/reports` coarse 300–500 m) + rate-limited Nominatim reverse geocoding proxy/service
-- [ ] Task 4.2: Volunteer/organization registration & admin verification endpoints + `GET /api/reports/nearby` ranked by $S_{ij}$
-- [ ] Task 4.3: Volunteer dashboard UI & `POST /api/reports/:id/accept`
+- [x] Task 4.1: Public Leaflet map (`GET /api/reports` coarse 300–500 m) + rate-limited Nominatim reverse geocoding proxy/service
+- [x] Task 4.2: Volunteer/organization registration & admin verification endpoints + `GET /api/reports/nearby` ranked by $S_{ij}$
+- [x] Task 4.3: Volunteer dashboard UI & `POST /api/reports/:id/accept`
 
 ---
 
@@ -102,6 +102,6 @@ updated: 2026-12-05T18:45:00+06:00
 | 1. Design & Scaffold | ✅ Complete | 5/5 | `v0.1.0` |
 | 2. DB, Auth & UI Shell | ✅ Complete | 3/3 | `v0.2.0` |
 | 3. Reporting & AI Triage | ✅ Complete | 3/3 | `v0.3.0` |
-| 4. Map & Volunteer Dispatch | ⬜ Not Started | 0/3 | `v0.4` |
+| 4. Map & Volunteer Dispatch | ✅ Complete | 3/3 | `v0.4.0` |
 | 5. Realtime, HITL & QA | ⬜ Not Started | 0/3 | `v0.5` |
 | 6. Eval & Deployment | ⬜ Not Started | 0/3 | `v1.0` |
