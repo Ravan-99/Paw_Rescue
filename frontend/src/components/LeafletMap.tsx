@@ -107,6 +107,14 @@ export function LeafletMap({
         maxZoom: 19,
       }).addTo(map);
 
+      const tilePane = map.getPane('tilePane');
+      if (tilePane) {
+        tilePane.style.filter =
+          variant === 'dark'
+            ? 'invert(100%) hue-rotate(180deg) brightness(86%) contrast(96%) grayscale(70%)'
+            : '';
+      }
+
       routeLayerRef.current = L.layerGroup().addTo(map);
       markersLayerRef.current = L.layerGroup().addTo(map);
       pickerLayerRef.current = L.layerGroup().addTo(map);
