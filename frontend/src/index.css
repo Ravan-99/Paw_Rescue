@@ -645,3 +645,46 @@ a {
   align-items: center;
   gap: 0.35rem;
 }
+
+.location-search-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.location-search-row .form-input {
+  flex: 1;
+}
+
+.search-results-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.search-results-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.search-result-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.search-result-btn:hover,
+.search-result-btn:focus-visible {
+  background: var(--accent-soft, #fef3c7);
+}

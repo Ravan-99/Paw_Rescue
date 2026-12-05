@@ -411,3 +411,50 @@ def test_supabase_client_methods_raise_503_when_unconfigured() -> None:
         client.accept_report(report_id="r1", volunteer_id="v1")
     assert exc_accept.value.status_code == 503
     assert exc_accept.value.code == "PERSISTENCE_UNAVAILABLE"
+
+
+def test_search_geocode_mocked_and_cached(monkeypatch: pytest.MonkeyPatch) -> None:
+    clear_geocode_cache()
+    app = create_app({"TESTING": True})
+    calls = {"count": 0}
+
+    class StubResponse:
+        def __init__(self, payload: list[dict[str, Any]]) -> None:
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> list[dict[str, Any]]:
+            return self._payload
+
+    def fake_get(url: str, **kwargs: Any) -> Any:
+        calls["count"] += 1
+        return StubResponse(
+            [
+                {
+                    "display_name": "Dhanmondi 27, Dhaka, Bangladesh",
+                    "lat": "23.7510",
+                    "lon": "90.3760",
+                }
+            ]
+        )
+
+    monkeypatch.setattr("app.routes.geocode.httpx.get", fake_get)
+    client = app.test_client()
+
+    bad = client.get("/api/geocode/search?q=a")
+    assert bad.status_code == 400
+
+    resp1 = client.get("/api/geocode/search?q=Dhanmondi%2027")
+    assert resp1.status_code == 200
+    items = resp1.get_json()["items"]
+    assert len(items) == 1
+    assert items[0]["display_name"] == "Dhanmondi 27, Dhaka, Bangladesh"
+    assert items[0]["lat"] == pytest.approx(23.751)
+    assert calls["count"] == 1
+
+    # Second identical query (case-insensitive) hits cache
+    resp2 = client.get("/api/geocode/search?q=dhanmondi%2027")
+    assert resp2.status_code == 200
+    assert calls["count"] == 1

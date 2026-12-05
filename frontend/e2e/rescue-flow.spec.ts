@@ -156,14 +156,17 @@ test.describe('PawRescue End-to-End Rescue Flow', () => {
       await route.fulfill({ status: 404, body: '{}' });
     });
 
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: 23.7465, longitude: 90.376 });
+
     // 1. Report: Citizen submits an animal rescue report
     await page.goto('/report');
     await expect(page.getByRole('heading', { name: 'Report an Animal' })).toBeVisible();
 
     await page.getByLabel('Animal Condition').selectOption('injured');
     await page.getByLabel('Description & Notes').fill(baseReport.description);
-    await page.getByLabel('Latitude').fill('23.7465');
-    await page.getByLabel('Longitude').fill('90.3760');
+    await page.getByRole('button', { name: 'Use My GPS' }).click();
+    await expect(page.getByText('Location pinned on map.')).toBeVisible();
     await page.getByLabel('Landmark / Address (optional)').fill('Dhanmondi Lake Gate 2, Dhaka');
 
     await page.getByRole('button', { name: 'Submit Rescue Report' }).click();
