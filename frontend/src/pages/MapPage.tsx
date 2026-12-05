@@ -201,8 +201,8 @@ export function MapPage() {
   }, [activeReport]);
 
   return (
-    <div className="relative w-full min-h-[calc(100vh-4rem)] bg-[#0F0F0F] overflow-hidden">
-      {/* Full-bleed Dark Carto Map */}
+    <div className="relative w-full h-[calc(100vh-4rem)] min-h-[620px] bg-[#0F0F0F] overflow-hidden flex flex-col justify-between">
+      {/* Full-bleed Dark Map */}
       <div className="absolute inset-0">
         <LeafletMap
           variant="dark"
@@ -218,31 +218,39 @@ export function MapPage() {
         />
       </div>
 
-      {/* Top Floating Controls Overlay */}
-      <div className="relative z-10 pointer-events-none p-4 sm:p-6 max-w-6xl mx-auto space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Minimal Top Floating Bar (matches Triply reference — zero map obstruction) */}
+      <span className="sr-only">{t('map.privacyNotice')}</span>
+      <div className="relative z-10 pointer-events-none px-4 pt-3 sm:px-6 sm:pt-5 max-w-6xl w-full mx-auto space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 pointer-events-auto">
             <Link
               to="/"
               aria-label={t('map.backLabel')}
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg"
             >
-              <ChevronLeft size={20} strokeWidth={2.2} />
+              <ChevronLeft size={19} strokeWidth={2.2} />
             </Link>
 
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-xs font-semibold text-white shadow-lg">
-              <ShieldCheck size={14} className="text-[#FFD60A]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white shadow-lg">
+              <ShieldCheck size={13} className="text-[#FFD60A]" aria-hidden="true" />
               {isVolunteerOrAbove ? t('map.exactPinTag') : t('map.coarseAreaTag')}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div className="flex items-center gap-1.5 pointer-events-auto">
             <span
               role="status"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-xs font-semibold text-white shadow-lg"
+              aria-label={
+                isLive
+                  ? t('map.realtimeLive')
+                  : isRealtimeConfigured
+                    ? t('map.realtimeConnecting')
+                    : t('map.realtimeOffline')
+              }
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white shadow-lg"
             >
               <Radio
-                size={13}
+                size={12}
                 className={isLive ? 'text-[#16A34A]' : 'text-[#FFD60A]'}
                 aria-hidden="true"
               />
@@ -258,10 +266,10 @@ export function MapPage() {
               onClick={() => void loadReports(statusFilter)}
               disabled={loading}
               aria-label={t('map.refresh')}
-              className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg cursor-pointer"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg cursor-pointer"
             >
               <RefreshCw
-                size={17}
+                size={16}
                 className={loading ? 'animate-spin' : undefined}
                 aria-hidden="true"
               />
@@ -269,30 +277,22 @@ export function MapPage() {
           </div>
         </div>
 
-        {/* Floating Filter Chips */}
+        {/* Clean single-row filter pills with NO visible scrollbar */}
         <div
           role="group"
           aria-label={t('map.filterGroupLabel')}
-          className="flex items-center gap-2 overflow-x-auto pb-1 pointer-events-auto"
+          className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pointer-events-auto"
         >
           {STATUS_FILTERS.map((filter) => (
             <Chip
               key={filter}
               active={statusFilter === filter}
               onClick={() => setStatusFilter(filter)}
+              className="!min-h-[34px] !px-3 !py-1 !text-xs shadow-md"
             >
               {t(STATUS_KEY_MAP[filter])}
             </Chip>
           ))}
-        </div>
-
-        {/* Privacy Notice (accessible & compact) */}
-        <div className="pointer-events-auto inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md text-[11px] text-neutral-200 border border-white/10">
-          <Info size={12} className="text-[#FFD60A] shrink-0" aria-hidden="true" />
-          <span className="line-clamp-1">{t('map.privacyNotice')}</span>
-          {isDemoMode && error && (
-            <span className="text-[#FCD34D] font-semibold shrink-0">· Demo</span>
-          )}
         </div>
       </div>
 
@@ -302,7 +302,7 @@ export function MapPage() {
         initial={prefersReducedMotion ? undefined : { y: 36, opacity: 0 }}
         animate={prefersReducedMotion ? undefined : { y: 0, opacity: 1 }}
         transition={SPRING_SNAPPY}
-        className="relative md:absolute z-20 mx-3 mb-4 mt-24 sm:mt-36 md:mt-0 md:mx-0 md:left-6 md:bottom-6 md:w-[420px] rounded-[32px] bg-white dark:bg-[#1C1C1C] text-[#0F0F0F] dark:text-white p-5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] border border-[#E5E5E5] dark:border-[#2E2E2E]"
+        className="relative md:absolute z-20 mx-3 mb-3 mt-auto md:mt-0 md:mx-0 md:left-6 md:bottom-6 md:w-[410px] rounded-[28px] bg-white dark:bg-[#1C1C1C] text-[#0F0F0F] dark:text-white p-4 sm:p-5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] border border-[#E5E5E5] dark:border-[#2E2E2E]"
       >
         {loading ? (
           <div className="space-y-4" role="status" aria-label={t('map.loading')}>
@@ -454,12 +454,19 @@ export function MapPage() {
                 : t('map.reportAnimalCta')}
             </PillButton>
 
-            {/* Footer Timeline */}
-            <div className="pt-1 border-t border-[#E5E5E5] dark:border-[#2E2E2E]">
+            {/* Footer Timeline + Triply-style bottom privacy note */}
+            <div className="pt-2 border-t border-[#E5E5E5] dark:border-[#2E2E2E] space-y-2">
               <StatusTimeline
                 currentStatus={activeReport.status}
                 orientation="horizontal"
               />
+              <p className="flex items-center gap-1.5 text-[11px] text-[#5C5C5C] dark:text-[#A3A3A3]">
+                <Info size={13} className="shrink-0" aria-hidden="true" />
+                <span>
+                  {t('map.privacyNotice')}
+                  {isDemoMode && error ? ` (${t('map.demoModeNotice')})` : ''}
+                </span>
+              </p>
             </div>
           </div>
         )}

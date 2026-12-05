@@ -692,6 +692,15 @@ body {
   filter: invert(100%) hue-rotate(180deg) brightness(85%) contrast(96%) grayscale(70%) !important;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .location-search-row {
   display: flex;
   gap: 0.5rem;
