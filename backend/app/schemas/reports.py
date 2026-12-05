@@ -63,3 +63,45 @@ class CreateReportResponse(BaseModel):
     report: PublicReportSummary
     ai_triage: AITriageSuggestion
     request_id: str
+
+
+class PaginatedReports(BaseModel):
+    """Paginated list of privacy-safe public report summaries."""
+
+    items: list[PublicReportSummary]
+    page: int = Field(..., ge=1)
+    per_page: int = Field(..., ge=1, le=100)
+    total: int = Field(..., ge=0)
+    request_id: str
+
+
+class VolunteerReportDetail(PublicReportSummary):
+    """Detailed report payload with exact coordinates for verified rescuers."""
+
+    exact_location: GeoPoint
+    distance_km: float | None = None
+    priority_score: float | None = None
+    duplicate_candidates: list[DuplicateCandidate] = Field(default_factory=list)
+
+
+class VolunteerRegisterRequest(BaseModel):
+    """Request payload for POST /api/volunteers/register."""
+
+    role: Literal["volunteer", "organization"]
+    full_name: str = Field(..., min_length=2, max_length=120)
+    phone: str | None = Field(default=None, max_length=30)
+    organization_name: str | None = Field(default=None, max_length=150)
+    language: Literal["en", "bn"] = "en"
+
+
+class VerifyVolunteerRequest(BaseModel):
+    """Request payload for PATCH /api/admin/volunteers/<profile_id>/verify."""
+
+    is_verified: bool
+
+
+class ReverseGeocodeResponse(BaseModel):
+    """Response payload for GET /api/geocode/reverse."""
+
+    address_label: str | None = None
+    request_id: str

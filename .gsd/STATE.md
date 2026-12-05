@@ -1,15 +1,15 @@
 ---
 milestone: PawRescue v1.0
-phase: 4
+phase: 5
 status: ready
-updated: 2026-12-05T18:38:00+06:00
+updated: 2026-12-05T19:00:00+06:00
 ---
 
 # GSD State
 
-- **Current Phase:** Phase 4 — Geospatial Map, Volunteer Coordination & Dispatch
-- **Current Branch:** `develop` (Phase 3 tagged `v0.3.0` on `main`)
+- **Current Phase:** Phase 5 — Live Status Tracking, Human-in-the-Loop & QA Suite
+- **Current Branch:** `develop` (Phase 4 tagged `v0.4.0` on `main`)
 - **Remote:** `https://github.com/Ravan-99/Paw_Rescue.git`
-- **Last Completed:** Phase 3 (Tasks 3.1–3.3 complete, Reviewer/Fixer signed off)
-- **Next Up:** Phase 4 — Public Leaflet map (`GET /api/reports` coarse), Nominatim reverse geocoding, volunteer registration & admin verification, `GET /api/reports/nearby` ranked by $S_{ij}$, and `POST /api/reports/:id/accept`
+- **Last Completed:** Phase 4 (Tasks 4.1–4.3 complete, Reviewer/Fixer signed off)
+- **Next Up:** Phase 5 — `PATCH /api/reports/:id/status`, Supabase Realtime live updates, `POST /api/reports/:id/ai-feedback`, `POST /api/duplicates/:id/confirm`, Playwright E2E, Locust/k6 load test, and security audit
 - **Blockers (for live Supabase verification):** Awaiting Supabase URL/keys (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`).
