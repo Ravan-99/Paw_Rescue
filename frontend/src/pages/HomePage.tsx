@@ -7,7 +7,6 @@ import {
   Check,
   MapPin,
   ShieldCheck,
-  Smartphone,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -101,12 +100,6 @@ export function HomePage() {
                 <PillButton variant="black" size="lg">
                   <MapPin size={18} strokeWidth={2} aria-hidden="true" />
                   {t('home.mapCta')}
-                </PillButton>
-              </Link>
-              <Link to="/welcome">
-                <PillButton variant="white" size="lg">
-                  <Smartphone size={18} strokeWidth={2} aria-hidden="true" />
-                  {t('home.welcomeCta')}
                 </PillButton>
               </Link>
             </div>

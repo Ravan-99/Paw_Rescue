@@ -57,12 +57,12 @@ export function WelcomePage() {
       </header>
 
       {/* Center hero typography */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-between px-6 pt-10 pb-8 max-w-md w-full mx-auto text-center">
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-between px-6 pt-4 pb-6 max-w-md w-full mx-auto text-center">
         <motion.div
           initial={prefersReducedMotion ? undefined : { opacity: 0, y: 20 }}
           animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
           transition={{ ...SPRING_SNAPPY, delay: 0.1 }}
-          className="space-y-4 mt-4"
+          className="space-y-3 mt-2"
         >
           <h1 className="heading-display text-4xl sm:text-5xl leading-[1.05] text-white">
             {t('welcome.headline')}
@@ -80,7 +80,7 @@ export function WelcomePage() {
           initial={prefersReducedMotion ? undefined : { opacity: 0, y: 26 }}
           animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
           transition={{ ...SPRING_SNAPPY, delay: 0.25 }}
-          className="flex flex-col items-center gap-5 my-8"
+          className="flex flex-col items-center gap-4 mt-auto mb-4"
         >
           <div className="relative flex flex-col items-center justify-end w-24 h-44 rounded-full p-2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl">
             {/* Animated upward chevrons */}

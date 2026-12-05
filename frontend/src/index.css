@@ -78,12 +78,6 @@ html.dark .bg-pastel-canvas {
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--bg);
-  color: var(--text);
-}
-
-a {
-  color: inherit;
 }
 
 :focus-visible {
