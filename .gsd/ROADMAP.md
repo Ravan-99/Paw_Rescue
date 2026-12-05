@@ -48,14 +48,14 @@ updated: 2026-12-05T18:45:00+06:00
 ---
 
 ### Phase 3: Reporting Flow, Storage & AI Triage Pipeline (Days 9–13, `v0.3`)
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 **Objective:** End-to-end citizen reporting with client-side image compression, voice input, Supabase Storage, lazy-loaded YOLO + CLIP triage, duplicate detection, and offline PWA queue.
 **Depends on:** Phase 2
 
 **Tasks:**
-- [ ] Task 3.1: Frontend reporting form (client-side compression `<= 1 MB`, Web Speech API `bn-BD`/`en-US`, offline IndexedDB queue + background sync)
-- [ ] Task 3.2: Backend AI triage service (lazy-loaded `ultralytics` YOLO + `open_clip` `ViT-B/32`, confidence scores, `"AI suggestion"` metadata, graceful fallback)
-- [ ] Task 3.3: `POST /api/reports`, `POST /api/triage`, and duplicate detection query (`pgvector` cosine similarity + PostGIS geo-radius + configurable time window)
+- [x] Task 3.1: Frontend reporting form (client-side compression `<= 1 MB`, Web Speech API `bn-BD`/`en-US`, offline IndexedDB queue + background sync)
+- [x] Task 3.2: Backend AI triage service (lazy-loaded `ultralytics` YOLO + `open_clip` `ViT-B/32`, confidence scores, `"AI suggestion"` metadata, graceful fallback)
+- [x] Task 3.3: `POST /api/reports`, `POST /api/triage`, and duplicate detection query (`pgvector` cosine similarity + PostGIS geo-radius + configurable time window)
 
 ---
 
@@ -101,7 +101,7 @@ updated: 2026-12-05T18:45:00+06:00
 |-------|--------|-------|-----|
 | 1. Design & Scaffold | ✅ Complete | 5/5 | `v0.1.0` |
 | 2. DB, Auth & UI Shell | ✅ Complete | 3/3 | `v0.2.0` |
-| 3. Reporting & AI Triage | ⬜ Not Started | 0/3 | `v0.3` |
+| 3. Reporting & AI Triage | ✅ Complete | 3/3 | `v0.3.0` |
 | 4. Map & Volunteer Dispatch | ⬜ Not Started | 0/3 | `v0.4` |
 | 5. Realtime, HITL & QA | ⬜ Not Started | 0/3 | `v0.5` |
 | 6. Eval & Deployment | ⬜ Not Started | 0/3 | `v1.0` |

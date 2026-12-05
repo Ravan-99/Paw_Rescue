@@ -28,3 +28,13 @@
   - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (4 passed), `npm run build` (PWA SW + manifest generated).
 - **Known Issues / Pending Inputs:**
   - SQL migrations reviewed statically; live `psql`/Supabase execution awaits `SUPABASE_DB_URL`.
+
+## Phase 3: Reporting Flow, Storage & AI Triage Pipeline (`v0.3.0`) — ✅ Complete
+- **Done:**
+  - `/supabase/migrations/0004_duplicate_rpc.sql`: `find_duplicate_candidates` combining `pgvector` cosine similarity + PostGIS `ST_DWithin` + time window, restricted to `service_role`.
+  - `/backend/`: Lazy-loaded `AITriageService` (YOLOv8n + CLIP ViT-B/32) with `degraded_manual_triage` fallback, magic-byte image validation (`<= 1 MB`), priority scorer $S_{ij}$, `SupabaseClient`, `POST /api/triage`, and `POST /api/reports`.
+  - `/frontend/`: Client-side image compression (`<= 1 MB`), Web Speech API (`bn-BD`/`en-US`) voice input, `localStorage` offline report queue + sync, and accessible `ReportPage` with `"AI suggestion"` badges.
+- **Verified:**
+  - Reviewer/Fixer Agent signed off on Phase 3.
+  - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (27 passed).
+  - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (12 passed across 2 files), `npm run build` (PWA SW generated).
