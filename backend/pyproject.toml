@@ -1,0 +1,33 @@
+[project]
+name = "pawrescue-backend"
+version = "0.1.0"
+description = "PawRescue Flask REST API and AI Triage backend"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0",
+    "flask-cors",
+    "flask-limiter",
+    "pydantic>=2.7",
+    "pydantic-settings",
+    "pyjwt[crypto]",
+    "httpx",
+    "python-dotenv",
+    "gunicorn",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
