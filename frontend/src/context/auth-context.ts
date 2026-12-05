@@ -21,7 +21,7 @@ export interface AuthContextValue {
     fullName: string,
     role: Exclude<UserRole, 'admin'>,
   ) => Promise<AuthResult>;
-  signOut: () => Promise<void>;
+  signOut: () => Promise<AuthResult>;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);

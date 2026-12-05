@@ -12,6 +12,24 @@ ALTER TABLE public.duplicate_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.priority_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
+-- 1b. Explicit table privileges (Postgres checks GRANT before RLS; never grant anon access to raw reports)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
+GRANT SELECT ON public.organizations TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.organizations TO authenticated;
+
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.reports TO authenticated;
+GRANT SELECT, INSERT ON public.report_images TO authenticated;
+GRANT SELECT, INSERT ON public.status_history TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.rescue_assignments TO authenticated;
+GRANT SELECT, INSERT ON public.ai_feedback TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.duplicate_links TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.priority_config TO authenticated;
+GRANT SELECT, UPDATE ON public.notifications TO authenticated;
+
 -- 2. Helper Functions
 CREATE OR REPLACE FUNCTION public.is_verified_rescuer()
 RETURNS boolean

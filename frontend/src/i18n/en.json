@@ -90,6 +90,7 @@
     "signInButton": "Sign In",
     "signUpButton": "Create Account",
     "signOutButton": "Sign Out",
+    "signOutFailed": "Could not sign out. Please try again.",
     "submitting": "Please wait...",
     "switchToSignUp": "Need an account? Sign up",
     "switchToSignIn": "Already have an account? Sign in",

@@ -104,9 +104,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { error: error ? error.message : null };
     };
 
-    const signOut = async (): Promise<void> => {
-      if (!supabase) return;
-      await supabase.auth.signOut();
+    const signOut = async (): Promise<AuthResult> => {
+      if (!supabase) return { error: null };
+      const { error } = await supabase.auth.signOut();
+      return { error: error ? error.message : null };
     };
 
     return {

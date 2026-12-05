@@ -29,7 +29,7 @@ class AuthUser:
 def _get_jwk_client(jwks_url: str) -> PyJWKClient:
     client = _JWKS_CLIENTS.get(jwks_url)
     if client is None:
-        client = PyJWKClient(jwks_url, cache_keys=True)
+        client = PyJWKClient(jwks_url)
         _JWKS_CLIENTS[jwks_url] = client
     return client
 

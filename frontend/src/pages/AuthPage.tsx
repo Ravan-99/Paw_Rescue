@@ -20,6 +20,7 @@ export function AuthPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!isConfigured) return;
     setErrorMsg(null);
     setSuccessMsg(null);
     setSubmitting(true);
@@ -63,12 +64,24 @@ export function AuthPage() {
           <button
             type="button"
             className="btn btn-primary"
-            onClick={() => void signOut()}
+            onClick={async () => {
+              setErrorMsg(null);
+              const { error } = await signOut();
+              if (error) {
+                setErrorMsg(t('auth.signOutFailed'));
+              }
+            }}
           >
             <LogOut size={18} aria-hidden="true" />
             <span>{t('auth.signOutButton')}</span>
           </button>
         </div>
+        {errorMsg && (
+          <div className="notice-box" role="alert" style={{ marginTop: '1rem' }}>
+            <AlertCircle size={20} aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
       </section>
     );
   }
@@ -174,7 +187,7 @@ export function AuthPage() {
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={submitting}
+            disabled={!isConfigured || submitting}
           >
             <LogIn size={18} aria-hidden="true" />
             <span>

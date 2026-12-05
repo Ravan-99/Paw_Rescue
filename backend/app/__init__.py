@@ -1,5 +1,6 @@
 """PawRescue Flask application factory."""
 
+import json
 import uuid
 from typing import Any
 
@@ -84,14 +85,19 @@ def _register_error_handlers(app: Flask) -> None:
         )
 
     @app.errorhandler(HTTPException)
-    def _handle_http_exception(exc: HTTPException) -> tuple[Response, int]:
-        status_code = exc.code or 500
+    def _handle_http_exception(exc: HTTPException) -> Response:
+        response = exc.get_response()
         code = exc.name.upper().replace(" ", "_") if exc.name else "HTTP_ERROR"
-        return build_error_response(
-            code=code,
-            message=exc.description or "HTTP error",
-            status_code=status_code,
-        )
+        payload = {
+            "error": {
+                "code": code,
+                "message": exc.description or "HTTP error",
+            },
+            "request_id": get_request_id(),
+        }
+        response.set_data(json.dumps(payload))
+        response.content_type = "application/json"
+        return response
 
     @app.errorhandler(Exception)
     def _handle_unexpected_error(exc: Exception) -> tuple[Response, int]:

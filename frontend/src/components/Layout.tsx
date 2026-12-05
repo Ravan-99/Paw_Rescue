@@ -19,6 +19,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { user, isVolunteerOrAbove, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   const currentLang = i18n.language.startsWith('bn') ? 'bn' : 'en';
 
@@ -128,9 +129,13 @@ export function Layout({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 className="nav-action-btn"
-                onClick={() => {
+                onClick={async () => {
                   closeMenu();
-                  void signOut();
+                  setSignOutError(null);
+                  const { error } = await signOut();
+                  if (error) {
+                    setSignOutError(t('auth.signOutFailed'));
+                  }
                 }}
               >
                 <LogOut size={18} aria-hidden="true" />
@@ -153,6 +158,11 @@ export function Layout({ children }: { children: ReactNode }) {
       </header>
 
       <main id="main-content" className="main-content" tabIndex={-1}>
+        {signOutError && (
+          <div className="notice-box" role="alert" style={{ marginBottom: '1rem' }}>
+            <span>{signOutError}</span>
+          </div>
+        )}
         {children}
       </main>
 
