@@ -59,3 +59,16 @@
   - Reviewer/Fixer Agent signed off on Phase 5.
   - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (43 passed), `locustfile.py` compiled cleanly.
   - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (29 passed across 4 files), `npx playwright test --list` (1 E2E spec discovered), `npm run build` (PWA SW generated).
+
+## Phase 6: Evaluation, Deployment & Final Documentation (`v1.0.0`) — ✅ Complete
+- **Done:**
+  - `/evaluation/`: `DATASET_README.md`, `evaluate.py` (macro-F1 vs no-AI baseline, duplicate P/R/F1, FIFO vs $S_{ij}$ dispatch simulation), `sus_score.py`, `test_evaluation.py` (12 tests), `docs/SUS_QUESTIONNAIRE.md`, and `docs/EVALUATION.md`.
+  - DevOps & Cloud Configs: `backend/Dockerfile`, `backend/.dockerignore`, `docker-compose.yml`, `render.yaml`, `frontend/vercel.json`, `.github/workflows/deploy.yml`, and `docs/DEPLOYMENT.md`.
+  - Final Docs: `README.md`, `docs/USER_GUIDE.md`, `docs/DEMO_SCRIPT.md`, and `docs/FINAL_REPORT_SUMMARY.md`.
+- **Verified:**
+  - `uv run --no-sync python ../evaluation/evaluate.py --demo` (AI Macro-F1 `0.8473` vs baseline `0.1429`; Duplicate F1 `0.8333`; Median acceptance `15.01 min` vs FIFO `35.93 min`).
+  - `uv run --no-sync python ../evaluation/sus_score.py --demo` (Mean SUS `82.19 / 100`).
+  - `uv run --no-sync python -m pytest ../evaluation/test_evaluation.py -v` (12 passed).
+  - YAML/JSON validation passed for `render.yaml`, `docker-compose.yml`, `deploy.yml`, and `frontend/vercel.json`.
+- **Pending User Action (Live Cloud Hosting):**
+  - Push `/supabase/migrations/0001`–`0007` to live Supabase and add secrets to Render + Vercel (`docs/DEPLOYMENT.md`) for live public URLs.

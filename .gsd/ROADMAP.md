@@ -84,14 +84,14 @@ updated: 2026-12-05T18:45:00+06:00
 ---
 
 ### Phase 6: Evaluation, Deployment & Final Documentation (Days 22–25, `v1.0`)
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 **Objective:** Run quantitative AI & system evaluation, deploy frontend & backend to cloud free tiers, and finalize documentation, demo script, and report summary.
 **Depends on:** Phase 5
 
 **Tasks:**
-- [ ] Task 6.1: Evaluation scripts & results (macro-F1 vs no-AI baseline, duplicate P/R, median report-to-acceptance time, SUS form & scoring script)
-- [ ] Task 6.2: Production Dockerfile, deploy Flask backend (Render/Railway/Fly.io) and React PWA (Vercel/Netlify), live smoke test
-- [ ] Task 6.3: Final README, setup guide, user guide, demo script, and final project report summary
+- [x] Task 6.1: Evaluation scripts & results (macro-F1 vs no-AI baseline, duplicate P/R, median report-to-acceptance time, SUS form & scoring script)
+- [x] Task 6.2: Production Dockerfile, deploy Flask backend (Render/Railway/Fly.io) and React PWA (Vercel/Netlify), live smoke test
+- [x] Task 6.3: Final README, setup guide, user guide, demo script, and final project report summary
 
 ---
 
@@ -104,4 +104,4 @@ updated: 2026-12-05T18:45:00+06:00
 | 3. Reporting & AI Triage | ✅ Complete | 3/3 | `v0.3.0` |
 | 4. Map & Volunteer Dispatch | ✅ Complete | 3/3 | `v0.4.0` |
 | 5. Realtime, HITL & QA | ✅ Complete | 3/3 | `v0.5.0` |
-| 6. Eval & Deployment | ⬜ Not Started | 0/3 | `v1.0` |
+| 6. Eval & Deployment | ✅ Complete | 3/3 | `v1.0.0` |

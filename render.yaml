@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: pawrescue-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Set AI_ENABLED=false on 512 MB free-tier instances to avoid OOM;
+      # set AI_ENABLED=true (with INSTALL_AI=true) on >=1 GB RAM plans.
+      - key: AI_ENABLED
+        value: "false"
+      - key: NOMINATIM_USER_AGENT
+        value: "PawRescue/0.1.0 (contact@pawrescue.org)"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
