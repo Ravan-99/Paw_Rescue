@@ -28,8 +28,14 @@ def calculate_sus_score(responses: list[int]) -> float:
 
     total = 0
     for idx, raw_score in enumerate(responses, start=1):
-        if not isinstance(raw_score, int) or isinstance(raw_score, bool) or not (1 <= raw_score <= 5):
-            raise ValueError(f"Item {idx} score must be an integer between 1 and 5, got {raw_score!r}")
+        if (
+            not isinstance(raw_score, int)
+            or isinstance(raw_score, bool)
+            or not (1 <= raw_score <= 5)
+        ):
+            raise ValueError(
+                f"Item {idx} score must be an integer between 1 and 5, got {raw_score!r}"
+            )
         if idx % 2 == 1:
             total += raw_score - 1
         else:
@@ -81,7 +87,7 @@ def summarize_sus_cohort(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def load_sus_csv(csv_path: Path) -> list[dict[str, Any]]:
-    """Load SUS responses from a CSV file with columns q1..q10 (and optional respondent_id, role)."""
+    """Load SUS responses from a CSV file with q1..q10 (and optional respondent_id, role)."""
     records: list[dict[str, Any]] = []
     q_cols = [f"q{i}" for i in range(1, 11)]
 
@@ -142,16 +148,21 @@ def format_sus_report(summary: dict[str, Any], is_demo: bool) -> str:
     ]
     for item in summary["respondents"]:
         lines.append(
-            f"  - {item['respondent_id']} ({item['role']}): {item['sus_score']:.2f} [{item['rating']}]"
+            f"  - {item['respondent_id']} ({item['role']}): "
+            f"{item['sus_score']:.2f} [{item['rating']}]"
         )
     lines.append("=" * 58)
     return "\n".join(lines)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Score 10-item System Usability Scale (SUS) responses.")
+    parser = argparse.ArgumentParser(
+        description="Score 10-item System Usability Scale (SUS) responses."
+    )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--demo", action="store_true", help="Run with deterministic sample SUS responses.")
+    group.add_argument(
+        "--demo", action="store_true", help="Run with deterministic sample SUS responses."
+    )
     group.add_argument("--csv", type=Path, help="Path to CSV file with q1..q10 columns.")
     parser.add_argument("--json", action="store_true", help="Output raw JSON.")
     args = parser.parse_args()

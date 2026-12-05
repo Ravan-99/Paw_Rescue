@@ -67,10 +67,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     d_phi = math.radians(lat2 - lat1)
     d_lambda = math.radians(lon2 - lon1)
 
-    a = (
-        math.sin(d_phi / 2.0) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
-    )
+    a = math.sin(d_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
     return 2.0 * radius_km * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
 
 
@@ -270,9 +267,16 @@ def simulate_dispatch(
         if policy == "fifo":
             chosen = arrived_reports[0]
         else:
-            def score_fn(rep: dict[str, Any]) -> tuple[float, float]:
-                wait_hours = (current_time - rep["arrival_min"]) / 60.0
-                dist_km = haversine_km(vol["lat"], vol["lon"], rep["lat"], rep["lon"])
+
+            def score_fn(
+                rep: dict[str, Any],
+                *,
+                now_min: float = current_time,
+                v_lat: float = vol["lat"],
+                v_lon: float = vol["lon"],
+            ) -> tuple[float, float]:
+                wait_hours = (now_min - rep["arrival_min"]) / 60.0
+                dist_km = haversine_km(v_lat, v_lon, rep["lat"], rep["lon"])
                 score = calculate_priority_score(
                     severity=rep["severity"],
                     waiting_hours=wait_hours,
@@ -336,42 +340,294 @@ def build_demo_dataset() -> dict[str, Any]:
     """Deterministic 20-case synthetic benchmark dataset (Dhaka coordinates)."""
     # 20 triage cases across 4 condition classes: injured, sick, abandoned, needs_assistance
     triage_cases = [
-        {"id": "R01", "species": "dog", "true_condition": "injured", "ai_condition": "injured", "severity": 0.92, "arrival_min": 0, "lat": 23.7465, "lon": 90.3760},
-        {"id": "R02", "species": "cat", "true_condition": "sick", "ai_condition": "sick", "severity": 0.68, "arrival_min": 4, "lat": 23.7925, "lon": 90.4078},
-        {"id": "R03", "species": "dog", "true_condition": "injured", "ai_condition": "injured", "severity": 0.88, "arrival_min": 8, "lat": 23.7510, "lon": 90.3910},
-        {"id": "R04", "species": "dog", "true_condition": "abandoned", "ai_condition": "abandoned", "severity": 0.45, "arrival_min": 12, "lat": 23.8103, "lon": 90.4125},
-        {"id": "R05", "species": "cat", "true_condition": "injured", "ai_condition": "sick", "severity": 0.79, "arrival_min": 15, "lat": 23.7480, "lon": 90.3785},
-        {"id": "R06", "species": "dog", "true_condition": "needs_assistance", "ai_condition": "needs_assistance", "severity": 0.52, "arrival_min": 20, "lat": 23.7940, "lon": 90.4050},
-        {"id": "R07", "species": "dog", "true_condition": "injured", "ai_condition": "injured", "severity": 0.95, "arrival_min": 23, "lat": 23.7525, "lon": 90.3935},
-        {"id": "R08", "species": "cat", "true_condition": "sick", "ai_condition": "sick", "severity": 0.61, "arrival_min": 28, "lat": 23.7495, "lon": 90.3802},
-        {"id": "R09", "species": "dog", "true_condition": "abandoned", "ai_condition": "needs_assistance", "severity": 0.40, "arrival_min": 31, "lat": 23.8120, "lon": 90.4150},
-        {"id": "R10", "species": "bird", "true_condition": "injured", "ai_condition": "injured", "severity": 0.84, "arrival_min": 35, "lat": 23.7910, "lon": 90.4090},
-        {"id": "R11", "species": "dog", "true_condition": "sick", "ai_condition": "sick", "severity": 0.71, "arrival_min": 40, "lat": 23.7540, "lon": 90.3890},
-        {"id": "R12", "species": "cat", "true_condition": "abandoned", "ai_condition": "abandoned", "severity": 0.48, "arrival_min": 44, "lat": 23.7470, "lon": 90.3750},
-        {"id": "R13", "species": "dog", "true_condition": "injured", "ai_condition": "injured", "severity": 0.90, "arrival_min": 48, "lat": 23.8090, "lon": 90.4110},
-        {"id": "R14", "species": "dog", "true_condition": "needs_assistance", "ai_condition": "needs_assistance", "severity": 0.55, "arrival_min": 52, "lat": 23.7930, "lon": 90.4065},
-        {"id": "R15", "species": "cat", "true_condition": "injured", "ai_condition": "injured", "severity": 0.82, "arrival_min": 56, "lat": 23.7505, "lon": 90.3920},
-        {"id": "R16", "species": "dog", "true_condition": "sick", "ai_condition": "injured", "severity": 0.64, "arrival_min": 60, "lat": 23.7460, "lon": 90.3770},
-        {"id": "R17", "species": "cat", "true_condition": "needs_assistance", "ai_condition": "needs_assistance", "severity": 0.49, "arrival_min": 65, "lat": 23.8115, "lon": 90.4135},
-        {"id": "R18", "species": "dog", "true_condition": "injured", "ai_condition": "injured", "severity": 0.91, "arrival_min": 70, "lat": 23.7920, "lon": 90.4080},
-        {"id": "R19", "species": "dog", "true_condition": "abandoned", "ai_condition": "abandoned", "severity": 0.43, "arrival_min": 75, "lat": 23.7530, "lon": 90.3900},
-        {"id": "R20", "species": "cat", "true_condition": "sick", "ai_condition": "sick", "severity": 0.66, "arrival_min": 80, "lat": 23.7485, "lon": 90.3790},
+        {
+            "id": "R01",
+            "species": "dog",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.92,
+            "arrival_min": 0,
+            "lat": 23.7465,
+            "lon": 90.3760,
+        },
+        {
+            "id": "R02",
+            "species": "cat",
+            "true_condition": "sick",
+            "ai_condition": "sick",
+            "severity": 0.68,
+            "arrival_min": 4,
+            "lat": 23.7925,
+            "lon": 90.4078,
+        },
+        {
+            "id": "R03",
+            "species": "dog",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.88,
+            "arrival_min": 8,
+            "lat": 23.7510,
+            "lon": 90.3910,
+        },
+        {
+            "id": "R04",
+            "species": "dog",
+            "true_condition": "abandoned",
+            "ai_condition": "abandoned",
+            "severity": 0.45,
+            "arrival_min": 12,
+            "lat": 23.8103,
+            "lon": 90.4125,
+        },
+        {
+            "id": "R05",
+            "species": "cat",
+            "true_condition": "injured",
+            "ai_condition": "sick",
+            "severity": 0.79,
+            "arrival_min": 15,
+            "lat": 23.7480,
+            "lon": 90.3785,
+        },
+        {
+            "id": "R06",
+            "species": "dog",
+            "true_condition": "needs_assistance",
+            "ai_condition": "needs_assistance",
+            "severity": 0.52,
+            "arrival_min": 20,
+            "lat": 23.7940,
+            "lon": 90.4050,
+        },
+        {
+            "id": "R07",
+            "species": "dog",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.95,
+            "arrival_min": 23,
+            "lat": 23.7525,
+            "lon": 90.3935,
+        },
+        {
+            "id": "R08",
+            "species": "cat",
+            "true_condition": "sick",
+            "ai_condition": "sick",
+            "severity": 0.61,
+            "arrival_min": 28,
+            "lat": 23.7495,
+            "lon": 90.3802,
+        },
+        {
+            "id": "R09",
+            "species": "dog",
+            "true_condition": "abandoned",
+            "ai_condition": "needs_assistance",
+            "severity": 0.40,
+            "arrival_min": 31,
+            "lat": 23.8120,
+            "lon": 90.4150,
+        },
+        {
+            "id": "R10",
+            "species": "bird",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.84,
+            "arrival_min": 35,
+            "lat": 23.7910,
+            "lon": 90.4090,
+        },
+        {
+            "id": "R11",
+            "species": "dog",
+            "true_condition": "sick",
+            "ai_condition": "sick",
+            "severity": 0.71,
+            "arrival_min": 40,
+            "lat": 23.7540,
+            "lon": 90.3890,
+        },
+        {
+            "id": "R12",
+            "species": "cat",
+            "true_condition": "abandoned",
+            "ai_condition": "abandoned",
+            "severity": 0.48,
+            "arrival_min": 44,
+            "lat": 23.7470,
+            "lon": 90.3750,
+        },
+        {
+            "id": "R13",
+            "species": "dog",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.90,
+            "arrival_min": 48,
+            "lat": 23.8090,
+            "lon": 90.4110,
+        },
+        {
+            "id": "R14",
+            "species": "dog",
+            "true_condition": "needs_assistance",
+            "ai_condition": "needs_assistance",
+            "severity": 0.55,
+            "arrival_min": 52,
+            "lat": 23.7930,
+            "lon": 90.4065,
+        },
+        {
+            "id": "R15",
+            "species": "cat",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.82,
+            "arrival_min": 56,
+            "lat": 23.7505,
+            "lon": 90.3920,
+        },
+        {
+            "id": "R16",
+            "species": "dog",
+            "true_condition": "sick",
+            "ai_condition": "injured",
+            "severity": 0.64,
+            "arrival_min": 60,
+            "lat": 23.7460,
+            "lon": 90.3770,
+        },
+        {
+            "id": "R17",
+            "species": "cat",
+            "true_condition": "needs_assistance",
+            "ai_condition": "needs_assistance",
+            "severity": 0.49,
+            "arrival_min": 65,
+            "lat": 23.8115,
+            "lon": 90.4135,
+        },
+        {
+            "id": "R18",
+            "species": "dog",
+            "true_condition": "injured",
+            "ai_condition": "injured",
+            "severity": 0.91,
+            "arrival_min": 70,
+            "lat": 23.7920,
+            "lon": 90.4080,
+        },
+        {
+            "id": "R19",
+            "species": "dog",
+            "true_condition": "abandoned",
+            "ai_condition": "abandoned",
+            "severity": 0.43,
+            "arrival_min": 75,
+            "lat": 23.7530,
+            "lon": 90.3900,
+        },
+        {
+            "id": "R20",
+            "species": "cat",
+            "true_condition": "sick",
+            "ai_condition": "sick",
+            "severity": 0.66,
+            "arrival_min": 80,
+            "lat": 23.7485,
+            "lon": 90.3790,
+        },
     ]
 
     # 12 labelled candidate pairs for duplicate detection evaluation
     duplicate_pairs = [
-        {"pair_id": "P01", "cosine_similarity": 0.94, "distance_km": 0.08, "time_diff_hours": 0.5, "is_duplicate": True},
-        {"pair_id": "P02", "cosine_similarity": 0.91, "distance_km": 0.15, "time_diff_hours": 1.2, "is_duplicate": True},
-        {"pair_id": "P03", "cosine_similarity": 0.88, "distance_km": 0.22, "time_diff_hours": 2.0, "is_duplicate": True},
-        {"pair_id": "P04", "cosine_similarity": 0.86, "distance_km": 0.35, "time_diff_hours": 3.5, "is_duplicate": True},
-        {"pair_id": "P05", "cosine_similarity": 0.81, "distance_km": 0.18, "time_diff_hours": 1.0, "is_duplicate": True},  # FN (below 0.85)
-        {"pair_id": "P06", "cosine_similarity": 0.87, "distance_km": 0.12, "time_diff_hours": 4.0, "is_duplicate": False},  # FP (similar dog nearby)
-        {"pair_id": "P07", "cosine_similarity": 0.89, "distance_km": 1.40, "time_diff_hours": 1.0, "is_duplicate": False},  # TN (too far)
-        {"pair_id": "P08", "cosine_similarity": 0.62, "distance_km": 0.09, "time_diff_hours": 0.8, "is_duplicate": False},  # TN (low sim)
-        {"pair_id": "P09", "cosine_similarity": 0.90, "distance_km": 0.10, "time_diff_hours": 36.0, "is_duplicate": False},  # TN (outside window)
-        {"pair_id": "P10", "cosine_similarity": 0.72, "distance_km": 2.50, "time_diff_hours": 5.0, "is_duplicate": False},
-        {"pair_id": "P11", "cosine_similarity": 0.93, "distance_km": 0.05, "time_diff_hours": 0.3, "is_duplicate": True},
-        {"pair_id": "P12", "cosine_similarity": 0.55, "distance_km": 0.40, "time_diff_hours": 6.0, "is_duplicate": False},
+        {
+            "pair_id": "P01",
+            "cosine_similarity": 0.94,
+            "distance_km": 0.08,
+            "time_diff_hours": 0.5,
+            "is_duplicate": True,
+        },
+        {
+            "pair_id": "P02",
+            "cosine_similarity": 0.91,
+            "distance_km": 0.15,
+            "time_diff_hours": 1.2,
+            "is_duplicate": True,
+        },
+        {
+            "pair_id": "P03",
+            "cosine_similarity": 0.88,
+            "distance_km": 0.22,
+            "time_diff_hours": 2.0,
+            "is_duplicate": True,
+        },
+        {
+            "pair_id": "P04",
+            "cosine_similarity": 0.86,
+            "distance_km": 0.35,
+            "time_diff_hours": 3.5,
+            "is_duplicate": True,
+        },
+        {
+            "pair_id": "P05",
+            "cosine_similarity": 0.81,
+            "distance_km": 0.18,
+            "time_diff_hours": 1.0,
+            "is_duplicate": True,
+        },  # FN (below 0.85)
+        {
+            "pair_id": "P06",
+            "cosine_similarity": 0.87,
+            "distance_km": 0.12,
+            "time_diff_hours": 4.0,
+            "is_duplicate": False,
+        },  # FP (similar dog nearby)
+        {
+            "pair_id": "P07",
+            "cosine_similarity": 0.89,
+            "distance_km": 1.40,
+            "time_diff_hours": 1.0,
+            "is_duplicate": False,
+        },  # TN (too far)
+        {
+            "pair_id": "P08",
+            "cosine_similarity": 0.62,
+            "distance_km": 0.09,
+            "time_diff_hours": 0.8,
+            "is_duplicate": False,
+        },  # TN (low sim)
+        {
+            "pair_id": "P09",
+            "cosine_similarity": 0.90,
+            "distance_km": 0.10,
+            "time_diff_hours": 36.0,
+            "is_duplicate": False,
+        },  # TN (outside window)
+        {
+            "pair_id": "P10",
+            "cosine_similarity": 0.72,
+            "distance_km": 2.50,
+            "time_diff_hours": 5.0,
+            "is_duplicate": False,
+        },
+        {
+            "pair_id": "P11",
+            "cosine_similarity": 0.93,
+            "distance_km": 0.05,
+            "time_diff_hours": 0.3,
+            "is_duplicate": True,
+        },
+        {
+            "pair_id": "P12",
+            "cosine_similarity": 0.55,
+            "distance_km": 0.40,
+            "time_diff_hours": 6.0,
+            "is_duplicate": False,
+        },
     ]
 
     volunteers = [
@@ -387,7 +643,9 @@ def build_demo_dataset() -> dict[str, Any]:
     }
 
 
-def run_evaluation(dataset: dict[str, Any], weights: PriorityWeights = PriorityWeights()) -> dict[str, Any]:
+def run_evaluation(
+    dataset: dict[str, Any], weights: PriorityWeights = PriorityWeights()
+) -> dict[str, Any]:
     """Run all three Phase 6 quantitative evaluations."""
     triage_res = evaluate_triage_vs_baseline(dataset["triage_cases"])
     dup_res = evaluate_duplicates(dataset["duplicate_pairs"])
@@ -409,7 +667,11 @@ def format_report(results: dict[str, Any], is_demo: bool) -> str:
     dup = results["duplicates"]
     disp = results["dispatch"]
 
-    mode_label = "SYNTHETIC DEMO BENCHMARK (20 cases, 12 pairs, 3 volunteers)" if is_demo else "CUSTOM DATASET"
+    mode_label = (
+        "SYNTHETIC DEMO BENCHMARK (20 cases, 12 pairs, 3 volunteers)"
+        if is_demo
+        else "CUSTOM DATASET"
+    )
     lines = [
         "=" * 64,
         f"PawRescue Evaluation Report — {mode_label}",
@@ -417,25 +679,36 @@ def format_report(results: dict[str, Any], is_demo: bool) -> str:
         "",
         "1. AI Triage vs. No-AI Majority-Class Baseline",
         f"   Total Cases             : {triage['ai_triage']['total_samples']}",
-        f"   AI Triage Macro-F1      : {triage['ai_triage']['macro_f1']:.4f} (Accuracy: {triage['ai_triage']['accuracy']:.4f})",
+        (
+            f"   AI Triage Macro-F1      : {triage['ai_triage']['macro_f1']:.4f} "
+            f"(Accuracy: {triage['ai_triage']['accuracy']:.4f})"
+        ),
         f"   No-AI Baseline Macro-F1 : {triage['no_ai_majority_baseline']['macro_f1']:.4f} "
         f"(Majority class: '{triage['no_ai_majority_baseline']['majority_class']}', "
         f"Accuracy: {triage['no_ai_majority_baseline']['accuracy']:.4f})",
         f"   Macro-F1 Improvement    : +{triage['macro_f1_delta']:.4f}",
         "",
         "2. Duplicate Detection (Labelled Pairs)",
-        f"   Total Pairs             : {dup['total_pairs']} (TP={dup['tp']}, FP={dup['fp']}, FN={dup['fn']}, TN={dup['tn']})",
+        (
+            f"   Total Pairs             : {dup['total_pairs']} "
+            f"(TP={dup['tp']}, FP={dup['fp']}, FN={dup['fn']}, TN={dup['tn']})"
+        ),
         f"   Precision               : {dup['precision']:.4f}",
         f"   Recall                  : {dup['recall']:.4f}",
         f"   F1 Score                : {dup['f1']:.4f}",
         "",
         "3. Dispatch Simulation: FIFO vs. Priority Score (S_ij)",
         f"   FIFO Median Acceptance  : {disp['fifo']['median_acceptance_time_min']:.2f} min "
-        f"(Mean: {disp['fifo']['mean_acceptance_time_min']:.2f}, P90: {disp['fifo']['p90_acceptance_time_min']:.2f}, "
+        f"(Mean: {disp['fifo']['mean_acceptance_time_min']:.2f}, "
+        f"P90: {disp['fifo']['p90_acceptance_time_min']:.2f}, "
         f"High-Sev Median: {disp['fifo']['high_severity_median_min']} min)",
-        f"   S_ij Median Acceptance  : {disp['priority_score']['median_acceptance_time_min']:.2f} min "
-        f"(Mean: {disp['priority_score']['mean_acceptance_time_min']:.2f}, P90: {disp['priority_score']['p90_acceptance_time_min']:.2f}, "
-        f"High-Sev Median: {disp['priority_score']['high_severity_median_min']} min)",
+        (
+            "   S_ij Median Acceptance  : "
+            f"{disp['priority_score']['median_acceptance_time_min']:.2f} min "
+            f"(Mean: {disp['priority_score']['mean_acceptance_time_min']:.2f}, "
+            f"P90: {disp['priority_score']['p90_acceptance_time_min']:.2f}, "
+            f"High-Sev Median: {disp['priority_score']['high_severity_median_min']} min)"
+        ),
         f"   Median Improvement      : {disp['median_improvement_min']:.2f} min",
         "=" * 64,
     ]
@@ -443,11 +716,17 @@ def format_report(results: dict[str, Any], is_demo: bool) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate PawRescue triage, duplicate detection, and dispatch.")
+    parser = argparse.ArgumentParser(
+        description="Evaluate PawRescue triage, duplicate detection, and dispatch."
+    )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--demo", action="store_true", help="Run deterministic 20-case synthetic benchmark.")
+    group.add_argument(
+        "--demo", action="store_true", help="Run deterministic 20-case synthetic benchmark."
+    )
     group.add_argument("--input", type=Path, help="Path to evaluation dataset JSON file.")
-    parser.add_argument("--json", action="store_true", help="Output raw JSON instead of formatted text.")
+    parser.add_argument(
+        "--json", action="store_true", help="Output raw JSON instead of formatted text."
+    )
     args = parser.parse_args()
 
     if args.demo:
