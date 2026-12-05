@@ -1,15 +1,15 @@
 ---
 milestone: PawRescue v1.0
-phase: 2
+phase: 3
 status: ready
-updated: 2026-12-05T18:50:00+06:00
+updated: 2026-12-05T18:10:00+06:00
 ---
 
 # GSD State
 
-- **Current Phase:** Phase 2 — Database Schema, RLS, Auth & Core UI Shell
-- **Current Branch:** `develop` (Phase 1 tagged `v0.1.0` on `main`)
+- **Current Phase:** Phase 3 — Reporting Flow, Storage & AI Triage Pipeline
+- **Current Branch:** `develop` (Phase 2 tagged `v0.2.0` on `main`)
 - **Remote:** `https://github.com/Ravan-99/Paw_Rescue.git`
-- **Last Completed:** Phase 1 (Tasks 1.1–1.5 complete)
-- **Next Up:** Phase 2 — Task 2.1 (Supabase SQL migrations + RLS), Task 2.2 (Flask app factory + auth), Task 2.3 (React Vite PWA shell + i18n)
-- **Blockers (for live Supabase verification):** Awaiting Supabase URL/keys (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`). Can author and unit-test Phase 2 code/SQL locally while awaiting credentials.
+- **Last Completed:** Phase 2 (Tasks 2.1–2.3 complete, Reviewer/Fixer signed off)
+- **Next Up:** Phase 3 — Client-side image compression + Web Speech API + offline queue, lazy-loaded YOLOv8n + CLIP triage, `POST /api/reports` & `POST /api/triage`, and duplicate detection
+- **Blockers (for live Supabase verification):** Awaiting Supabase URL/keys (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`).

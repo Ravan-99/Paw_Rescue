@@ -36,14 +36,14 @@ updated: 2026-12-05T18:45:00+06:00
 ---
 
 ### Phase 2: Database Schema, RLS, Auth & Core UI Shell (Days 5–8, `v0.2`)
-**Status:** ⬜ Not Started
+**Status:** ✅ Complete
 **Objective:** Deploy Supabase PostGIS/pgvector schema + RLS policies, Flask app factory + auth middleware, and React PWA shell with English/Bangla i18n.
 **Depends on:** Phase 1
 
 **Tasks:**
-- [ ] Task 2.1: Write Supabase SQL migrations (`profiles`, `organizations`, `reports`, `report_images`, `status_history`, `rescue_assignments`, `ai_feedback`, `duplicate_links`, `priority_config`, `notifications`), GIST & HNSW/IVFFlat indexes, coarse location view/function, and RLS policies
-- [ ] Task 2.2: Implement Flask app factory, config, Pydantic error/response envelopes, request IDs, rate limiting, `/api/health`, and Supabase JWT/role verification
-- [ ] Task 2.3: Scaffold React + Vite PWA shell, `i18next` (`en`/`bn`), Supabase Auth login/signup, and responsive mobile-first layout
+- [x] Task 2.1: Write Supabase SQL migrations (`profiles`, `organizations`, `reports`, `report_images`, `status_history`, `rescue_assignments`, `ai_feedback`, `duplicate_links`, `priority_config`, `notifications`), GIST & HNSW/IVFFlat indexes, coarse location view/function, and RLS policies
+- [x] Task 2.2: Implement Flask app factory, config, Pydantic error/response envelopes, request IDs, rate limiting, `/api/health`, and Supabase JWT/role verification
+- [x] Task 2.3: Scaffold React + Vite PWA shell, `i18next` (`en`/`bn`), Supabase Auth login/signup, and responsive mobile-first layout
 
 ---
 
@@ -100,7 +100,7 @@ updated: 2026-12-05T18:45:00+06:00
 | Phase | Status | Tasks | Tag |
 |-------|--------|-------|-----|
 | 1. Design & Scaffold | ✅ Complete | 5/5 | `v0.1.0` |
-| 2. DB, Auth & UI Shell | ⬜ Not Started | 0/3 | `v0.2` |
+| 2. DB, Auth & UI Shell | ✅ Complete | 3/3 | `v0.2.0` |
 | 3. Reporting & AI Triage | ⬜ Not Started | 0/3 | `v0.3` |
 | 4. Map & Volunteer Dispatch | ⬜ Not Started | 0/3 | `v0.4` |
 | 5. Realtime, HITL & QA | ⬜ Not Started | 0/3 | `v0.5` |

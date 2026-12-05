@@ -16,3 +16,15 @@
 - **Known Issues / Pending Inputs:**
   - `gh` CLI is not installed locally (PRs can be opened via GitHub web UI or after `gh` install).
   - Supabase credentials (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`) needed for live DB/Auth/Storage/Realtime verification in Phase 2+.
+
+## Phase 2: Database Schema, RLS, Auth & Core UI Shell (`v0.2.0`) — ✅ Complete
+- **Done:**
+  - `/supabase/migrations/0001_initial_schema.sql`, `0002_rls_policies.sql`, `0003_seed_priority_config.sql`: all 10 tables, PostGIS GIST & pgvector HNSW indexes, `set_coarse_location()` trigger, `public_reports_view`, `prevent_profile_privilege_escalation()` trigger, RLS on all tables, and `report-images` storage policies.
+  - `/backend/`: Flask app factory (`create_app`), Pydantic settings & `ErrorResponse`, `X-Request-ID` middleware, rate limiter, Supabase JWT/RBAC (`require_auth`, `require_role`), `GET /api/health`, and 10 pytest tests.
+  - `/frontend/`: React + Vite + TypeScript PWA (`vite-plugin-pwa` generating `sw.js` & `manifest.webmanifest`), `EN` / `বাংলা` i18n (83 keys each), Supabase Auth context, accessible mobile-first layout, and 4 Vitest tests.
+- **Verified:**
+  - Reviewer/Fixer caught & removed `user_metadata` role fallback in `frontend/src/context/AuthContext.tsx`.
+  - Backend: `uv run ruff check .` (All checks passed), `uv run python -m pytest -v` (10 passed).
+  - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (4 passed), `npm run build` (PWA SW + manifest generated).
+- **Known Issues / Pending Inputs:**
+  - SQL migrations reviewed statically; live `psql`/Supabase execution awaits `SUPABASE_DB_URL`.
