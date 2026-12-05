@@ -191,7 +191,7 @@ describe('ReportPage map picker & reverse geocoding (Phase 4)', () => {
     fireEvent.click(screen.getByRole('button', { name: /use my gps/i }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/latitude/i)).toHaveValue(23.8103);
+      expect(screen.getByText(/location pinned on map/i)).toBeInTheDocument();
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

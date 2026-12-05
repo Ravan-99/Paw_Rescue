@@ -334,14 +334,31 @@ describe('Realtime integration on MapPage and ReportPage', () => {
       },
     });
 
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (success: PositionCallback) => {
+          success({
+            coords: {
+              latitude: 23.8103,
+              longitude: 90.4125,
+              accuracy: 10,
+              altitude: null,
+              altitudeAccuracy: null,
+              heading: null,
+              speed: null,
+              toJSON: () => ({}),
+            },
+            timestamp: Date.now(),
+            toJSON: () => ({}),
+          } as GeolocationPosition);
+        },
+      },
+    });
+
     renderWithAuth(<ReportPage />);
 
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: /use my gps/i }));
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
     );

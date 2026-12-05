@@ -263,6 +263,32 @@ describe('ReportPage', () => {
     vi.restoreAllMocks();
   });
 
+function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
+  vi.spyOn(api, 'reverseGeocode').mockResolvedValue({ address_label: null });
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: {
+      getCurrentPosition: (success: PositionCallback) => {
+        success({
+          coords: {
+            latitude: lat,
+            longitude: lng,
+            accuracy: 10,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+            toJSON: () => ({}),
+          },
+          timestamp: Date.now(),
+          toJSON: () => ({}),
+        } as GeolocationPosition);
+      },
+    },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /use my gps/i }));
+}
+
   it('renders accessible intake form and shows graceful fallback when Web Speech API is absent', () => {
     renderReportPage();
 
@@ -272,8 +298,12 @@ describe('ReportPage', () => {
     expect(screen.getByLabelText(/animal photo/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/animal condition/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/description & notes/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/latitude/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/longitude/i)).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText(/search area or landmark/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /use my gps/i }),
+    ).toBeInTheDocument();
 
     const voiceButton = screen.getByRole('button', {
       name: /voice input \(en-us\)/i,
@@ -319,12 +349,7 @@ describe('ReportPage', () => {
     fireEvent.change(screen.getByLabelText(/description & notes/i), {
       target: { value: 'Injured stray dog near lake' },
     });
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    pinLocationViaGps(23.8103, 90.4125);
 
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
@@ -347,12 +372,7 @@ describe('ReportPage', () => {
 
     renderReportPage();
 
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    pinLocationViaGps(23.8103, 90.4125);
 
     fireEvent.click(
       screen.getByRole('button', { name: /save to offline queue/i }),
@@ -421,12 +441,7 @@ describe('ReportPage', () => {
       expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    pinLocationViaGps(23.8103, 90.4125);
 
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
@@ -483,12 +498,7 @@ describe('ReportPage', () => {
       expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    pinLocationViaGps(23.8103, 90.4125);
 
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
@@ -517,12 +527,7 @@ describe('ReportPage', () => {
 
     renderReportPage();
 
-    fireEvent.change(screen.getByLabelText(/latitude/i), {
-      target: { value: '23.8103' },
-    });
-    fireEvent.change(screen.getByLabelText(/longitude/i), {
-      target: { value: '90.4125' },
-    });
+    pinLocationViaGps(23.8103, 90.4125);
 
     fireEvent.click(
       screen.getByRole('button', { name: /save to offline queue/i }),
@@ -533,5 +538,34 @@ describe('ReportPage', () => {
         screen.getByText(/could not save report to offline storage/i),
       ).toBeInTheDocument();
     });
+  });
+
+  it('searches area/landmark and pins selected location without raw coordinate inputs', async () => {
+    vi.spyOn(api, 'searchGeocode').mockResolvedValueOnce({
+      items: [
+        {
+          display_name: 'Dhanmondi 27, Dhaka, Bangladesh',
+          lat: 23.751,
+          lng: 90.376,
+        },
+      ],
+    });
+
+    renderReportPage();
+
+    fireEvent.change(screen.getByPlaceholderText(/search area or landmark/i), {
+      target: { value: 'Dhanmondi 27' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^search$/i }));
+
+    const resultBtn = await screen.findByRole('button', {
+      name: /dhanmondi 27, dhaka, bangladesh/i,
+    });
+    fireEvent.click(resultBtn);
+
+    expect(screen.getByText(/location pinned on map/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/landmark \/ address/i)).toHaveValue(
+      'Dhanmondi 27, Dhaka, Bangladesh',
+    );
   });
 });

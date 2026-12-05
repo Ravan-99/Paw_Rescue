@@ -497,3 +497,31 @@ export async function confirmDuplicate(
 
   return (await response.json()) as DuplicateConfirmResponse;
 }
+
+export interface GeocodeSearchItem {
+  display_name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface GeocodeSearchResponse {
+  items: GeocodeSearchItem[];
+  request_id?: string;
+}
+
+export async function searchGeocode(
+  query: string,
+  apiBaseUrl?: string,
+): Promise<GeocodeSearchResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const params = new URLSearchParams({ q: query });
+  const response = await fetch(
+    `${baseUrl}/api/geocode/search?${params.toString()}`,
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as GeocodeSearchResponse;
+}

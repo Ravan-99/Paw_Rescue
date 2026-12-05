@@ -9,6 +9,7 @@ import {
   MicOff,
   Radio,
   RefreshCw,
+  Search,
   Send,
   Sparkles,
   Trash2,
@@ -25,10 +26,12 @@ import {
   getApiBaseUrl,
   reverseGeocode,
   runAiTriage,
+  searchGeocode,
   uploadReportImage,
   type AITriageSuggestion,
   type ConditionType,
   type GeoPoint,
+  type GeocodeSearchItem,
   type PublicReportSummary,
 } from '../lib/api';
 import {
@@ -103,6 +106,10 @@ export function ReportPage() {
 
   const [isLocating, setIsLocating] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [locationQuery, setLocationQuery] = useState('');
+  const [isSearchingLocation, setIsSearchingLocation] = useState(false);
+  const [searchResults, setSearchResults] = useState<GeocodeSearchItem[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -263,9 +270,42 @@ export function ReportPage() {
 
   function handleMapLocationSelect(lat: number, lng: number) {
     setGpsError(null);
+    setSearchResults([]);
     setLatInput(lat.toFixed(6));
     setLngInput(lng.toFixed(6));
     void tryReverseGeocode(lat, lng);
+  }
+
+  async function handleLocationSearch() {
+    const trimmed = locationQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchError(t('report.searchTooShort'));
+      return;
+    }
+
+    setSearchError(null);
+    setIsSearchingLocation(true);
+    try {
+      const result = await searchGeocode(trimmed);
+      setSearchResults(result.items);
+      if (result.items.length === 0) {
+        setSearchError(t('report.searchNoResults'));
+      }
+    } catch {
+      setSearchError(t('report.searchFailed'));
+      setSearchResults([]);
+    } finally {
+      setIsSearchingLocation(false);
+    }
+  }
+
+  function handleSelectSearchResult(item: GeocodeSearchItem) {
+    setGpsError(null);
+    setSearchError(null);
+    setSearchResults([]);
+    setLatInput(item.lat.toFixed(6));
+    setLngInput(item.lng.toFixed(6));
+    setAddressLabel(item.display_name);
   }
 
   function handleUseMyGps() {
@@ -627,6 +667,58 @@ export function ReportPage() {
               </button>
             </div>
 
+            <div className="location-search-row">
+              <input
+                id="report-location-search"
+                type="text"
+                className="form-input"
+                value={locationQuery}
+                onChange={(e) => setLocationQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleLocationSearch();
+                  }
+                }}
+                placeholder={t('report.searchPlaceholder')}
+                aria-label={t('report.searchPlaceholder')}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void handleLocationSearch()}
+                disabled={isSearchingLocation || !isOnline}
+              >
+                <Search size={16} aria-hidden="true" />
+                {isSearchingLocation
+                  ? t('report.searching')
+                  : t('report.searchButton')}
+              </button>
+            </div>
+
+            {searchError && (
+              <p className="field-hint" role="status">
+                {searchError}
+              </p>
+            )}
+
+            {searchResults.length > 0 && (
+              <ul className="search-results-list" aria-label={t('report.searchResultsLabel')}>
+                {searchResults.map((item, idx) => (
+                  <li key={`${item.lat}-${item.lng}-${idx}`}>
+                    <button
+                      type="button"
+                      className="search-result-btn"
+                      onClick={() => handleSelectSearchResult(item)}
+                    >
+                      <MapPin size={14} aria-hidden="true" />
+                      <span>{item.display_name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
             {gpsError && (
               <div className="notice-box error" role="alert">
                 <span>{gpsError}</span>
@@ -642,34 +734,16 @@ export function ReportPage() {
               interactiveHint={t('report.mapPickerHint')}
             />
 
-            <div className="coord-grid">
-              <div className="form-group">
-                <label htmlFor="report-lat">{t('report.latLabel')}</label>
-                <input
-                  id="report-lat"
-                  type="number"
-                  step="any"
-                  className="form-input"
-                  value={latInput}
-                  onChange={(e) => setLatInput(e.target.value)}
-                  placeholder={t('report.latPlaceholder')}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="report-lng">{t('report.lngLabel')}</label>
-                <input
-                  id="report-lng"
-                  type="number"
-                  step="any"
-                  className="form-input"
-                  value={lngInput}
-                  onChange={(e) => setLngInput(e.target.value)}
-                  placeholder={t('report.lngPlaceholder')}
-                  required
-                />
-              </div>
+            <div
+              className={`notice-box ${selectedGeoPoint ? 'info' : ''}`}
+              role="status"
+            >
+              <MapPin size={16} aria-hidden="true" />
+              <span>
+                {selectedGeoPoint
+                  ? t('report.locationPinned')
+                  : t('report.locationNotPinned')}
+              </span>
             </div>
 
             <div className="form-group">
