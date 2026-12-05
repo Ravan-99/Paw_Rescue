@@ -55,6 +55,57 @@ export interface CreateReportResponse {
   request_id?: string;
 }
 
+export interface PublicReportsResponse {
+  items: PublicReportSummary[];
+  page: number;
+  per_page: number;
+  total: number;
+  request_id?: string;
+}
+
+export interface VolunteerReportDetail extends PublicReportSummary {
+  exact_location: GeoPoint;
+  distance_km?: number;
+  priority_score?: number;
+  duplicate_candidates?: DuplicateCandidate[];
+}
+
+export interface NearbyReportsResponse {
+  items: VolunteerReportDetail[];
+  request_id?: string;
+}
+
+export interface AcceptReportResponse {
+  report?: VolunteerReportDetail | PublicReportSummary;
+  status?: string;
+  request_id?: string;
+}
+
+export interface VolunteerRegisterRequest {
+  role: 'volunteer' | 'organization';
+  full_name: string;
+  phone?: string;
+  organization_name?: string;
+  language?: 'en' | 'bn';
+}
+
+export interface VolunteerRegisterResponse {
+  profile?: {
+    id: string;
+    role: string;
+    full_name: string;
+    is_verified?: boolean;
+  };
+  message?: string;
+  request_id?: string;
+}
+
+export interface ReverseGeocodeResponse {
+  address_label?: string | null;
+  display_name?: string | null;
+  request_id?: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -180,4 +231,124 @@ export async function createReport(params: {
   }
 
   return (await response.json()) as CreateReportResponse;
+}
+
+export async function fetchPublicReports(
+  status?: string,
+  page?: number,
+  perPage?: number,
+  apiBaseUrl?: string,
+): Promise<PublicReportsResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const params = new URLSearchParams();
+  if (status && status !== 'All') {
+    params.set('status', status);
+  }
+  if (typeof page === 'number' && Number.isFinite(page)) {
+    params.set('page', String(page));
+  }
+  if (typeof perPage === 'number' && Number.isFinite(perPage)) {
+    params.set('per_page', String(perPage));
+  }
+  const query = params.toString();
+  const url = `${baseUrl}/api/reports${query ? `?${query}` : ''}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as PublicReportsResponse;
+}
+
+export async function fetchNearbyReports(
+  accessToken: string | null | undefined,
+  lat: number,
+  lng: number,
+  radiusKm?: number,
+  apiBaseUrl?: string,
+): Promise<NearbyReportsResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lng: String(lng),
+  });
+  if (typeof radiusKm === 'number' && Number.isFinite(radiusKm)) {
+    params.set('radius_km', String(radiusKm));
+  }
+
+  const response = await fetch(`${baseUrl}/api/reports/nearby?${params.toString()}`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as NearbyReportsResponse;
+}
+
+export async function acceptReport(
+  accessToken: string | null | undefined,
+  reportId: string,
+  apiBaseUrl?: string,
+): Promise<AcceptReportResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/reports/${encodeURIComponent(reportId)}/accept`, {
+    method: 'POST',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as AcceptReportResponse;
+}
+
+export async function registerVolunteer(
+  accessToken: string | null | undefined,
+  payload: VolunteerRegisterRequest,
+  apiBaseUrl?: string,
+): Promise<VolunteerRegisterResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/volunteers/register`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as VolunteerRegisterResponse;
+}
+
+export async function reverseGeocode(
+  lat: number,
+  lng: number,
+  apiBaseUrl?: string,
+): Promise<ReverseGeocodeResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lng: String(lng),
+  });
+  const response = await fetch(`${baseUrl}/api/geocode/reverse?${params.toString()}`, {
+    method: 'GET',
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as ReverseGeocodeResponse;
 }

@@ -38,3 +38,13 @@
   - Reviewer/Fixer Agent signed off on Phase 3.
   - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (27 passed).
   - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (12 passed across 2 files), `npm run build` (PWA SW generated).
+
+## Phase 4: Geospatial Map, Volunteer Coordination & Dispatch (`v0.4.0`) — ✅ Complete
+- **Done:**
+  - `/supabase/migrations/0006_nearby_and_dispatch_rpcs.sql`: `get_nearby_reports` (PostGIS `ST_DWithin` + priority score $S_{ij}$ from `priority_config`) and `accept_report_atomic` (`FOR UPDATE` row lock + assignment + `status_history`).
+  - `/backend/`: `GET /api/reports` (coarse public view), `GET /api/reports/nearby` (verified rescuer ranked), `GET /api/reports/:id` (role/owner-gated exact coords), `POST /api/reports/:id/accept`, `POST /api/volunteers/register`, `PATCH /api/admin/volunteers/:id/verify`, and rate-limited cached Nominatim `GET /api/geocode/reverse`.
+  - `/frontend/`: `LeafletMap` (XSS-escaped popups + pin-picker), `MapPage` (coarse public map + status filters + privacy notice), `ReportPage` (Leaflet pin-picker + reverse geocode), and `VolunteerDashboardPage` (registration + ranked nearby queue + Accept Rescue).
+- **Verified:**
+  - Reviewer/Fixer Agent signed off on Phase 4.
+  - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (39 passed).
+  - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (23 passed across 3 files), `npm run build` (PWA SW generated).

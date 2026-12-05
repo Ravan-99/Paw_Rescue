@@ -13,11 +13,14 @@ from werkzeug.exceptions import HTTPException
 
 from app.config import Settings
 from app.errors import APIError, build_error_response, get_request_id
-from app.routes.health import health_bp
-from app.routes.reports import reports_bp
-from app.routes.triage import triage_bp
 
 limiter = Limiter(key_func=get_remote_address)
+
+from app.routes.geocode import geocode_bp  # noqa: E402
+from app.routes.health import health_bp  # noqa: E402
+from app.routes.reports import reports_bp  # noqa: E402
+from app.routes.triage import triage_bp  # noqa: E402
+from app.routes.volunteers import volunteers_bp  # noqa: E402
 
 
 def create_app(test_config: dict[str, Any] | None = None) -> Flask:
@@ -40,6 +43,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         AI_ENABLED=settings.ai_enabled,
         AI_LOADED=False,
         LOG_LEVEL=settings.log_level,
+        NOMINATIM_USER_AGENT=settings.nominatim_user_agent,
     )
 
     if test_config:
@@ -53,6 +57,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(health_bp)
     app.register_blueprint(triage_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(volunteers_bp)
+    app.register_blueprint(geocode_bp)
 
     return app
 
