@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { ToastViewport } from './components/ui/Toast';
 import { applyThemeToDom, useUiStore } from './stores/uiStore';
 import { HomePage } from './pages/HomePage';
+import { WelcomePage } from './pages/WelcomePage';
 import { ReportPage } from './pages/ReportPage';
 import { MapPage } from './pages/MapPage';
 import { VolunteerDashboardPage } from './pages/VolunteerDashboardPage';
@@ -34,6 +35,7 @@ export function App() {
         <Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/welcome" element={<WelcomePage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/volunteer" element={<VolunteerDashboardPage />} />

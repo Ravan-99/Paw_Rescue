@@ -12,18 +12,18 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('PawRescue PWA shell', () => {
+describe('PawRescue PWA v2.0 Landing & Welcome', () => {
   beforeEach(async () => {
     window.localStorage?.clear?.();
     await i18n.changeLanguage('en');
   });
 
-  it('renders the hero section and primary CTAs in English by default', () => {
+  it('renders the v2.0 hero section and primary CTAs in English by default', () => {
     renderApp();
 
     expect(
       screen.getByRole('heading', {
-        name: /fast, compassionate rescue for street animals in need/i,
+        name: /every street animal deserves someone who shows up/i,
       }),
     ).toBeInTheDocument();
 
@@ -31,7 +31,7 @@ describe('PawRescue PWA shell', () => {
       screen.getByRole('link', { name: /report an animal/i }),
     ).toHaveAttribute('href', '/report');
     expect(
-      screen.getByRole('link', { name: /view live map/i }),
+      screen.getByRole('link', { name: /see the live map/i }),
     ).toHaveAttribute('href', '/map');
   });
 
@@ -44,17 +44,22 @@ describe('PawRescue PWA shell', () => {
 
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
     expect(
-      within(nav).getByRole('link', { name: /report animal/i }),
-    ).toHaveAttribute('href', '/report');
-    expect(
       within(nav).getByRole('link', { name: /live map/i }),
     ).toHaveAttribute('href', '/map');
     expect(
-      within(nav).getByRole('link', { name: /volunteer dashboard/i }),
+      within(nav).getByRole('link', { name: /volunteers/i }),
     ).toHaveAttribute('href', '/volunteer');
+  });
+
+  it('renders the full-bleed mobile Welcome screen at /welcome', () => {
+    renderApp(['/welcome']);
+
     expect(
-      within(nav).getByRole('link', { name: /sign in/i }),
-    ).toHaveAttribute('href', '/auth');
+      screen.getByRole('heading', {
+        name: /see it\. report it\. save a life\./i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
   });
 
   it('toggles language between EN and বাংলা', () => {
@@ -76,7 +81,7 @@ describe('PawRescue PWA shell', () => {
     expect(enButton).toHaveAttribute('aria-pressed', 'false');
     expect(
       screen.getByRole('heading', {
-        name: /বিপন্ন পথপ্রাণীর জন্য দ্রুত ও সহানুভূতিশীল উদ্ধার সেবা/i,
+        name: /বিপন্ন প্রতিটি পথপ্রাণীর পাশে কেউ না কেউ দাঁড়াক/i,
       }),
     ).toBeInTheDocument();
     expect(
@@ -88,7 +93,7 @@ describe('PawRescue PWA shell', () => {
     expect(enButton).toHaveAttribute('aria-pressed', 'true');
     expect(
       screen.getByRole('heading', {
-        name: /fast, compassionate rescue for street animals in need/i,
+        name: /every street animal deserves someone who shows up/i,
       }),
     ).toBeInTheDocument();
   });

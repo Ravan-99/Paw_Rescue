@@ -114,7 +114,7 @@ updated: 2026-12-05T18:45:00+06:00
 
 **Tasks:**
 - [x] Task 2.0.1: Design Tokens (`src/design/tokens.ts`), Tailwind v4 theme, and Signature Component Library + `/design` showcase route
-- [ ] Task 2.0.2: Landing Page & Mobile Welcome/Onboarding screen (EN/BN, Light/Dark, 375/768/1440px)
+- [x] Task 2.0.2: Landing Page & Mobile Welcome/Onboarding screen (EN/BN, Light/Dark, 375/768/1440px)
 - [ ] Task 2.0.3: Citizen Report Wizard (4-step camera-first flow, voice waveform, AI review, confetti) + Tracking & My Reports
 - [ ] Task 2.0.4: Volunteer Home (CaseCard stack + SlideToAccept), Dark Live Map (yellow route + bottom sheet), & Case Detail Drawer (AI override + duplicate merge)
 - [ ] Task 2.0.5: Auth (split desktop / mobile) & Admin Verification Table + Flagged/Duplicate Review

@@ -9,7 +9,10 @@
     "home": "Home",
     "reportAnimal": "Report Animal",
     "liveMap": "Live Map",
-    "volunteerDashboard": "Volunteer Dashboard",
+    "volunteerDashboard": "Volunteers",
+    "howItWorks": "How it works",
+    "designSystem": "Design",
+    "welcome": "Mobile Welcome",
     "signIn": "Sign In",
     "signOut": "Sign Out",
     "menuOpen": "Open navigation menu",
@@ -23,12 +26,74 @@
     "switchToBn": "Switch language to Bangla"
   },
   "home": {
-    "badge": "Offline-First Rescue PWA",
-    "title": "Fast, compassionate rescue for street animals in need",
-    "subtitle": "Report injured, sick, or abandoned animals in seconds with a photo, GPS pin, and English or Bangla voice notes. Nearby verified volunteers respond faster with AI-assisted triage.",
-    "reportCta": "Report an Animal",
-    "mapCta": "View Live Map",
+    "badge": "Live in Dhaka · 128 rescuers online",
+    "titleLead": "Every street animal deserves",
+    "titleAccent": "someone who shows up.",
+    "title": "Every street animal deserves someone who shows up.",
+    "subtitle": "Snap a photo, drop a pin, say it in Bangla or English. AI sorts the urgency in seconds, and the nearest verified volunteer takes it from there.",
+    "banglaTagline": "বিপদে পড়া প্রাণীর পাশে দাঁড়ান, এক ছবিতেই।",
+    "reportCta": "Report an animal",
+    "mapCta": "See the live map",
+    "welcomeCta": "Open mobile welcome",
     "offlineStatus": "Works offline — queued reports auto-sync when reconnected.",
+    "trustVerified": "Verified volunteers",
+    "trustOffline": "Works offline",
+    "trustVoice": "Bangla voice",
+    "heroCard": {
+      "severity": "Critical",
+      "timeAgo": "2 min ago",
+      "title": "Injured dog",
+      "location": "Dhanmondi 27 · ~400 m area",
+      "volunteersNearby": "2 volunteers nearby",
+      "aiTitle": "AI SUGGESTION",
+      "aiSeverity": "Severity: high",
+      "aiNote": "Volunteer confirms or overrides",
+      "acceptedBy": "Accepted by Rafi · 6 min away"
+    },
+    "stats": {
+      "reported": "animals reported",
+      "rescued": "rescued",
+      "volunteers": "verified volunteers",
+      "median": "median response",
+      "minUnit": " min",
+      "caption": "Sample figures for the prototype"
+    },
+    "howItWorksHeading": "From a blurry photo to a rescued animal.",
+    "steps": {
+      "step1Title": "Snap it",
+      "step1Desc": "Photo, pin and a voice note in Bangla or English. Queued offline if the signal drops.",
+      "step2Title": "AI triages",
+      "step2Desc": "Species, condition and severity are suggested, and repeat reports are merged.",
+      "step3Title": "A human accepts",
+      "step3Desc": "Cases are ranked by urgency, wait time and distance. One tap to take it.",
+      "step4Title": "Rescued",
+      "step4Desc": "Follow every step live, from Pending to Rescued."
+    },
+    "mapPreview": {
+      "title": "See where help is needed, right now.",
+      "body": "Public locations are blurred to about 300–500 m to keep animals and reporters safe. Exact pins unlock only for verified volunteers.",
+      "cta": "Open live map",
+      "pinTitle": "Injured dog",
+      "pinMeta": "Critical · waiting 14 min"
+    },
+    "urgent": {
+      "heading": "Needs help first",
+      "viewAll": "View all cases",
+      "priorityLabel": "Priority score {{score}} · AI {{confidence}}%"
+    },
+    "hitl": {
+      "aiEyebrow": "AI SUGGESTS",
+      "aiTitle": "Dog · injured · high",
+      "aiBody": "Confidence 87%. Always labelled as a suggestion, never a decision.",
+      "humanEyebrow": "VOLUNTEER CONFIRMS",
+      "humanTitle": "Dog · fractured leg · critical",
+      "humanBody": "Every correction teaches the model, so triage gets sharper with each rescue."
+    },
+    "ctaBand": {
+      "title": "Be the person who shows up.",
+      "subtitle": "Join verified rescuers in your area and get cases ranked by what matters most.",
+      "button": "Become a rescuer"
+    },
     "featuresHeading": "How PawRescue helps",
     "features": {
       "reportingTitle": "Photo & Voice Reporting",
@@ -40,6 +105,15 @@
       "coordinationTitle": "Priority Rescue Queue",
       "coordinationDesc": "Cases are ranked by urgency, waiting time, and volunteer proximity so critical animals get help first."
     }
+  },
+  "welcome": {
+    "headline": "See it. Report it. Save a life.",
+    "subtitle": "PawRescue connects street animals with verified volunteers near you.",
+    "banglaLine": "এক ছবিতেই বাঁচান একটি প্রাণ",
+    "reportButton": "REPORT",
+    "swipeHint": "Tap or swipe up to report",
+    "exploreMap": "Or browse the live map",
+    "termsNotice": "By continuing, you agree to our Terms and Privacy Policy."
   },
   "report": {
     "title": "Report an Animal",
