@@ -1,0 +1,103 @@
+"""PawRescue Flask application factory."""
+
+import uuid
+from typing import Any
+
+from flask import Flask, Response, g, request
+from flask_cors import CORS
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from pydantic import ValidationError
+from werkzeug.exceptions import HTTPException
+
+from app.config import Settings
+from app.errors import APIError, build_error_response, get_request_id
+from app.routes.health import health_bp
+
+limiter = Limiter(key_func=get_remote_address)
+
+
+def create_app(test_config: dict[str, Any] | None = None) -> Flask:
+    """Create and configure the PawRescue Flask application."""
+    app = Flask(__name__)
+    settings = Settings()
+
+    app.config.update(
+        APP_ENV=settings.app_env,
+        DEBUG=settings.debug,
+        TESTING=settings.testing,
+        RATELIMIT_ENABLED=settings.rate_limit_enabled,
+        RATELIMIT_DEFAULT=settings.rate_limit_default,
+        SUPABASE_URL=settings.supabase_url,
+        SUPABASE_ANON_KEY=settings.supabase_anon_key,
+        SUPABASE_SERVICE_ROLE_KEY=settings.supabase_service_role_key,
+        SUPABASE_JWT_SECRET=settings.supabase_jwt_secret,
+        SUPABASE_JWKS_URL=settings.resolved_jwks_url,
+        SUPABASE_JWT_AUDIENCE=settings.supabase_jwt_audience,
+        AI_ENABLED=settings.ai_enabled,
+        AI_LOADED=False,
+        LOG_LEVEL=settings.log_level,
+    )
+
+    if test_config:
+        app.config.update(test_config)
+
+    CORS(app, resources={r"/api/*": {"origins": settings.cors_origins_list}})
+    limiter.init_app(app)
+
+    _register_request_id_hooks(app)
+    _register_error_handlers(app)
+    app.register_blueprint(health_bp)
+
+    return app
+
+
+def _register_request_id_hooks(app: Flask) -> None:
+    @app.before_request
+    def _assign_request_id() -> None:
+        incoming = request.headers.get("X-Request-ID", "").strip()
+        g.request_id = incoming if incoming else str(uuid.uuid4())
+
+    @app.after_request
+    def _attach_request_id_header(response: Response) -> Response:
+        response.headers["X-Request-ID"] = get_request_id()
+        return response
+
+
+def _register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(APIError)
+    def _handle_api_error(exc: APIError) -> tuple[Response, int]:
+        return build_error_response(
+            code=exc.code,
+            message=exc.message,
+            status_code=exc.status_code,
+            details=exc.details,
+        )
+
+    @app.errorhandler(ValidationError)
+    def _handle_pydantic_error(exc: ValidationError) -> tuple[Response, int]:
+        return build_error_response(
+            code="VALIDATION_ERROR",
+            message="Request validation failed",
+            status_code=400,
+            details={"errors": exc.errors()},
+        )
+
+    @app.errorhandler(HTTPException)
+    def _handle_http_exception(exc: HTTPException) -> tuple[Response, int]:
+        status_code = exc.code or 500
+        code = exc.name.upper().replace(" ", "_") if exc.name else "HTTP_ERROR"
+        return build_error_response(
+            code=code,
+            message=exc.description or "HTTP error",
+            status_code=status_code,
+        )
+
+    @app.errorhandler(Exception)
+    def _handle_unexpected_error(exc: Exception) -> tuple[Response, int]:
+        app.logger.exception("Unhandled exception: %s", exc)
+        return build_error_response(
+            code="INTERNAL_ERROR",
+            message="An unexpected internal error occurred",
+            status_code=500,
+        )

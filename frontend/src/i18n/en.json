@@ -1,0 +1,107 @@
+{
+  "app": {
+    "name": "PawRescue",
+    "tagline": "Street Animal Rescue & Triage"
+  },
+  "nav": {
+    "ariaLabel": "Primary navigation",
+    "skipToContent": "Skip to main content",
+    "home": "Home",
+    "reportAnimal": "Report Animal",
+    "liveMap": "Live Map",
+    "volunteerDashboard": "Volunteer Dashboard",
+    "signIn": "Sign In",
+    "signOut": "Sign Out",
+    "menuOpen": "Open navigation menu",
+    "menuClose": "Close navigation menu"
+  },
+  "language": {
+    "groupLabel": "Language selection",
+    "en": "EN",
+    "bn": "বাংলা",
+    "switchToEn": "Switch language to English",
+    "switchToBn": "Switch language to Bangla"
+  },
+  "home": {
+    "badge": "Offline-First Rescue PWA",
+    "title": "Fast, compassionate rescue for street animals in need",
+    "subtitle": "Report injured, sick, or abandoned animals in seconds with a photo, GPS pin, and English or Bangla voice notes. Nearby verified volunteers respond faster with AI-assisted triage.",
+    "reportCta": "Report an Animal",
+    "mapCta": "View Live Map",
+    "offlineStatus": "Works offline — queued reports auto-sync when reconnected.",
+    "featuresHeading": "How PawRescue helps",
+    "features": {
+      "reportingTitle": "Photo & Voice Reporting",
+      "reportingDesc": "Capture a photo and describe the situation by typing or speaking in Bangla or English.",
+      "aiTitle": "Advisory AI Triage",
+      "aiDesc": "AI suggests species, severity, and possible duplicates — human volunteers always make the final call.",
+      "privacyTitle": "Privacy-First Map",
+      "privacyDesc": "Public maps show coarse ~300–500 m areas only. Exact coordinates are restricted to verified rescuers.",
+      "coordinationTitle": "Priority Rescue Queue",
+      "coordinationDesc": "Cases are ranked by urgency, waiting time, and volunteer proximity so critical animals get help first."
+    }
+  },
+  "report": {
+    "title": "Report an Animal",
+    "subtitle": "Submit a rescue alert with photo compression, GPS/map pin, and English or Bangla voice input.",
+    "phaseBadge": "Phase 2 Shell — Full intake form arriving in Phase 3",
+    "stepsHeading": "Planned intake workflow",
+    "step1": "1. Upload or capture a photo (compressed automatically to ≤ 1 MB).",
+    "step2": "2. Select condition: Injured, Sick, Abandoned, or Needs Assistance.",
+    "step3": "3. Pin location via GPS or map, and dictate notes in Bangla (bn-BD) or English (en-US).",
+    "step4": "4. Submit online or queue offline for automatic sync."
+  },
+  "map": {
+    "title": "Live Rescue Map",
+    "subtitle": "Explore active rescue reports across your city with built-in reporter privacy protection.",
+    "privacyNotice": "Public map pins are rounded/jittered (~300–500 m) and never expose reporter contact information.",
+    "phaseBadge": "Phase 2 Shell — Interactive Leaflet + OpenStreetMap layer arriving in Phase 3"
+  },
+  "volunteer": {
+    "title": "Volunteer Dashboard",
+    "subtitle": "Prioritized nearby rescue queue for verified volunteers, organizations, and admins.",
+    "aiDisclaimer": "AI triage outputs are suggestions only. Verified human volunteers and organizations retain final authority.",
+    "roleNoticeTitle": "Volunteer verification required for exact locations",
+    "roleNoticeBody": "Sign in with a verified volunteer, organization, or admin account to claim cases and view exact coordinates.",
+    "signInCta": "Go to Sign In",
+    "signedInRole": "Current role: {{role}}",
+    "queueHeading": "Sample Priority Queue Preview",
+    "sampleUrgent": "Injured dog near Dhanmondi Lake — AI suggestion: High severity (0.86)",
+    "sampleModerate": "Sick cat near Mirpur 10 — AI suggestion: Moderate severity (0.58)",
+    "statusPending": "Pending"
+  },
+  "auth": {
+    "signInTitle": "Sign In to PawRescue",
+    "signUpTitle": "Create a PawRescue Account",
+    "subtitle": "Citizens can report anonymously or sign in to track updates. Volunteers and organizations sign in to coordinate rescues.",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "you@example.com",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "At least 6 characters",
+    "fullNameLabel": "Full name",
+    "fullNamePlaceholder": "Amina Rahman",
+    "roleLabel": "Account role",
+    "roles": {
+      "public_user": "Citizen / Reporter",
+      "volunteer": "Volunteer",
+      "organization": "Rescue Organization",
+      "admin": "Administrator"
+    },
+    "signInButton": "Sign In",
+    "signUpButton": "Create Account",
+    "signOutButton": "Sign Out",
+    "submitting": "Please wait...",
+    "switchToSignUp": "Need an account? Sign up",
+    "switchToSignIn": "Already have an account? Sign in",
+    "signedInTitle": "You are signed in",
+    "signedInEmail": "Signed in as {{email}}",
+    "roleBadge": "Role: {{role}}",
+    "envMissingNotice": "Supabase environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are not configured. Authentication actions are disabled in local preview mode.",
+    "authSuccessSignIn": "Signed in successfully.",
+    "authSuccessSignUp": "Account created. Please check your email if verification is enabled."
+  },
+  "footer": {
+    "mission": "PawRescue — Community-powered street animal rescue (CSE-472 Group 7).",
+    "status": "PWA Shell Ready"
+  }
+}
