@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+jobs:
+  repo-checks:
+    name: Repository & Docs Sanity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check required project files exist
+        run: |
+          test -f .coderabbit.yaml
+          test -f .env.example
+          test -f docs/api/openapi.yaml
+          test -f docs/PROGRESS.md
+
+  backend-ci:
+    name: Backend Lint & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check if backend pyproject exists
+        id: check_backend
+        run: |
+          if [ -f "pyproject.toml" ]; then echo "exists=true" >> $GITHUB_OUTPUT; else echo "exists=false" >> $GITHUB_OUTPUT; fi
+      - uses: astral-sh/setup-uv@v5
+        if: steps.check_backend.outputs.exists == 'true'
+      - name: Install & run ruff + pytest
+        if: steps.check_backend.outputs.exists == 'true'
+        run: |
+          uv sync --dev
+          uv run ruff check .
+          uv run pytest
+
+  frontend-ci:
+    name: Frontend Lint & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check if frontend package.json exists
+        id: check_frontend
+        run: |
+          if [ -f "package.json" ]; then echo "exists=true" >> $GITHUB_OUTPUT; else echo "exists=false" >> $GITHUB_OUTPUT; fi
+      - uses: actions/setup-node@v4
+        if: steps.check_frontend.outputs.exists == 'true'
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install, lint, test & build
+        if: steps.check_frontend.outputs.exists == 'true'
+        run: |
+          npm ci
+          npm run lint
+          npm test -- --run
+          npm run build

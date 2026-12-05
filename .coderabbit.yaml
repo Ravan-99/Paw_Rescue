@@ -1,0 +1,38 @@
+language: "en-US"
+early_access: false
+reviews:
+  profile: "assertive"
+  request_changes_workflow: true
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+      - develop
+  path_instructions:
+    - path: "backend/**"
+      instructions: >
+        Enforce Flask app-factory & blueprint modularity, Pydantic input validation,
+        strict auth/role checks (never trust client-supplied user IDs or roles),
+        file upload validation (MIME type, size <= 1MB, magic bytes),
+        rate limiting, and graceful fallback when AI models fail or are disabled.
+    - path: "supabase/**"
+      instructions: >
+        Verify Row Level Security (RLS) is enabled on every table, public queries
+        only expose coarse locations (~300-500m) and never expose reporter contact
+        info, and PostGIS/pgvector indexes exist on geography and embedding columns.
+    - path: "frontend/**"
+      instructions: >
+        Check React hooks correctness, i18n coverage (English + Bangla), accessible
+        HTML/ARIA, client-side image compression before upload, offline queue
+        handling, and that AI outputs are always clearly labelled "AI suggestion"
+        with confidence scores.
+    - path: "docs/**"
+      instructions: >
+        Verify OpenAPI spec consistency, ADR completeness, and accurate Mermaid syntax.
+chat:
+  auto_reply: true

@@ -1,0 +1,617 @@
+openapi: 3.1.0
+info:
+  title: PawRescue REST API
+  version: 0.1.0
+  description: >
+    Cloud-based Animal Rescue Reporting and Volunteer Coordination API (CSE-472 Group 7).
+    AI triage outputs are always advisory ("AI suggestion") with confidence scores;
+    human volunteers retain final authority.
+
+servers:
+  - url: http://localhost:5000
+    description: Local Flask development server
+
+tags:
+  - name: System
+  - name: Reports
+  - name: AI Triage
+  - name: Volunteers & Admin
+  - name: Geocoding
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase Auth JWT
+
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    ErrorResponse:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+        request_id:
+          type: string
+          format: uuid
+
+    ReportStatus:
+      type: string
+      enum: [Pending, Accepted, In Progress, Rescued, Cancelled, Duplicate]
+
+    ConditionType:
+      type: string
+      enum: [injured, sick, abandoned, needs_assistance]
+
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+
+    AITriageSuggestion:
+      type: object
+      required: [is_ai_suggestion, model_status]
+      properties:
+        is_ai_suggestion:
+          type: boolean
+          const: true
+        model_status:
+          type: string
+          enum: [ok, degraded_manual_triage]
+        animal_detected:
+          type: boolean
+          nullable: true
+        species:
+          type: string
+          nullable: true
+          example: dog
+        species_confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          nullable: true
+        condition:
+          $ref: "#/components/schemas/ConditionType"
+          nullable: true
+        condition_confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          nullable: true
+        severity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          nullable: true
+        duplicate_candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/DuplicateCandidate"
+
+    DuplicateCandidate:
+      type: object
+      required: [report_id, similarity, distance_m]
+      properties:
+        report_id:
+          type: string
+          format: uuid
+        similarity:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        distance_m:
+          type: number
+          format: float
+
+    PublicReportSummary:
+      type: object
+      required: [id, condition, status, coarse_location, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        species:
+          type: string
+          nullable: true
+        condition:
+          $ref: "#/components/schemas/ConditionType"
+        severity:
+          type: number
+          format: float
+          nullable: true
+        ai_confidence:
+          type: number
+          format: float
+          nullable: true
+        is_ai_suggestion:
+          type: boolean
+        coarse_location:
+          $ref: "#/components/schemas/GeoPoint"
+        address_label:
+          type: string
+          nullable: true
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        image_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        created_at:
+          type: string
+          format: date-time
+
+    VolunteerReportDetail:
+      allOf:
+        - $ref: "#/components/schemas/PublicReportSummary"
+        - type: object
+          required: [exact_location]
+          properties:
+            exact_location:
+              $ref: "#/components/schemas/GeoPoint"
+            distance_km:
+              type: number
+              format: float
+            priority_score:
+              type: number
+              format: float
+            duplicate_candidates:
+              type: array
+              items:
+                $ref: "#/components/schemas/DuplicateCandidate"
+
+    CreateReportRequest:
+      type: object
+      required: [condition, location]
+      properties:
+        description:
+          type: string
+          maxLength: 2000
+        condition:
+          $ref: "#/components/schemas/ConditionType"
+        location:
+          $ref: "#/components/schemas/GeoPoint"
+        address_label:
+          type: string
+          maxLength: 300
+        storage_path:
+          type: string
+          description: Supabase Storage object path for uploaded compressed image
+        run_ai_triage:
+          type: boolean
+          default: true
+
+    UpdateStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        note:
+          type: string
+          maxLength: 500
+
+    AIFeedbackRequest:
+      type: object
+      required: [field, ai_value, human_value]
+      properties:
+        field:
+          type: string
+          enum: [species, condition, severity]
+        ai_value:
+          type: string
+        human_value:
+          type: string
+
+    DuplicateConfirmRequest:
+      type: object
+      required: [duplicate_of, action]
+      properties:
+        duplicate_of:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [merge, unmerge]
+
+    VolunteerRegisterRequest:
+      type: object
+      required: [role, full_name]
+      properties:
+        role:
+          type: string
+          enum: [volunteer, organization]
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        phone:
+          type: string
+          maxLength: 30
+        organization_name:
+          type: string
+          maxLength: 150
+        language:
+          type: string
+          enum: [en, bn]
+          default: en
+
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  ai_loaded:
+                    type: boolean
+                  request_id:
+                    type: string
+
+  /api/reports:
+    get:
+      tags: [Reports]
+      summary: List public reports (coarse location only)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ReportStatus"
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated coarse reports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicReportSummary"
+                  page:
+                    type: integer
+                  per_page:
+                    type: integer
+                  total:
+                    type: integer
+                  request_id:
+                    type: string
+    post:
+      tags: [Reports]
+      summary: Create a new animal rescue report
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportRequest"
+      responses:
+        "201":
+          description: Report created (with AI triage suggestion or manual fallback)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report:
+                    $ref: "#/components/schemas/PublicReportSummary"
+                  ai_triage:
+                    $ref: "#/components/schemas/AITriageSuggestion"
+                  request_id:
+                    type: string
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/reports/nearby:
+    get:
+      tags: [Reports]
+      summary: List nearby reports for verified volunteers, ranked by priority score S_ij
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: radius_km
+          in: query
+          schema:
+            type: number
+            default: 10
+            maximum: 100
+      responses:
+        "200":
+          description: Ranked nearby reports with exact coordinates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/VolunteerReportDetail"
+                  request_id:
+                    type: string
+        "403":
+          description: Requires verified volunteer, organization, or admin role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/reports/{report_id}:
+    get:
+      tags: [Reports]
+      summary: Get single report (exact location only for verified volunteers/admins)
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Report details
+        "404":
+          description: Report not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/reports/{report_id}/accept:
+    post:
+      tags: [Reports]
+      summary: Volunteer accepts a rescue report
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Rescue accepted
+        "403":
+          description: Verified volunteer role required
+        "409":
+          description: Report already accepted or closed
+
+  /api/reports/{report_id}/status:
+    patch:
+      tags: [Reports]
+      summary: Update rescue report status and append status_history
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStatusRequest"
+      responses:
+        "200":
+          description: Status updated
+
+  /api/reports/{report_id}/ai-feedback:
+    post:
+      tags: [AI Triage]
+      summary: Record volunteer confirmation or override of AI triage suggestion
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AIFeedbackRequest"
+      responses:
+        "201":
+          description: Feedback stored in ai_feedback
+
+  /api/triage:
+    post:
+      tags: [AI Triage]
+      summary: Run AI triage on an uploaded image (multipart/form-data)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                lat:
+                  type: number
+                lng:
+                  type: number
+      responses:
+        "200":
+          description: AI triage suggestion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AITriageSuggestion"
+
+  /api/duplicates/{report_id}/confirm:
+    post:
+      tags: [AI Triage]
+      summary: Merge or unmerge a duplicate report link
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DuplicateConfirmRequest"
+      responses:
+        "200":
+          description: Duplicate link updated
+
+  /api/volunteers/register:
+    post:
+      tags: [Volunteers & Admin]
+      summary: Register as a volunteer or rescue organization (pending admin verification)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VolunteerRegisterRequest"
+      responses:
+        "201":
+          description: Registration submitted
+
+  /api/admin/volunteers/{profile_id}/verify:
+    patch:
+      tags: [Volunteers & Admin]
+      summary: Admin verifies a volunteer or organization profile
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: profile_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_verified]
+              properties:
+                is_verified:
+                  type: boolean
+      responses:
+        "200":
+          description: Verification status updated
+        "403":
+          description: Admin role required
+
+  /api/geocode/reverse:
+    get:
+      tags: [Geocoding]
+      summary: Rate-limited reverse geocoding proxy via Nominatim
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Human-readable address label
