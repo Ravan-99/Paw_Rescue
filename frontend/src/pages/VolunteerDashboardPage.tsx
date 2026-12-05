@@ -4,20 +4,29 @@ import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   CheckCircle2,
+  GitMerge,
   HeartHandshake,
   Info,
   MapPin,
   RefreshCw,
   ShieldAlert,
+  SlidersHorizontal,
   UserPlus,
 } from 'lucide-react';
 import { LeafletMap, type LeafletMapMarker } from '../components/LeafletMap';
 import { useAuth } from '../context/useAuth';
 import {
   acceptReport,
+  confirmDuplicate,
   fetchNearbyReports,
   registerVolunteer,
+  submitAiFeedback,
+  updateReportStatus,
+  type AIFeedbackField,
+  type ConditionType,
+  type DuplicateAction,
   type GeoPoint,
+  type ReportStatus,
   type VolunteerReportDetail,
 } from '../lib/api';
 
@@ -54,6 +63,13 @@ export function VolunteerDashboardPage() {
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [statusNotes, setStatusNotes] = useState<Record<string, string>>({});
+  const [expandedAiId, setExpandedAiId] = useState<string | null>(null);
+  const [aiField, setAiField] = useState<AIFeedbackField>('species');
+  const [aiHumanValue, setAiHumanValue] = useState<string>('');
+  const [submittingAiId, setSubmittingAiId] = useState<string | null>(null);
+  const [processingDupKey, setProcessingDupKey] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const parsedCenter: GeoPoint = useMemo(() => {
@@ -162,6 +178,182 @@ export function VolunteerDashboardPage() {
       setQueueError(message);
     } finally {
       setAcceptingId(null);
+    }
+  }
+
+  function getAiValueForField(
+    report: VolunteerReportDetail,
+    field: AIFeedbackField,
+  ): string {
+    if (field === 'species') {
+      return report.species ?? '';
+    }
+    if (field === 'condition') {
+      return report.condition;
+    }
+    return typeof report.severity === 'number' && Number.isFinite(report.severity)
+      ? String(report.severity)
+      : '';
+  }
+
+  function handleToggleAiPanel(report: VolunteerReportDetail) {
+    if (expandedAiId === report.id) {
+      setExpandedAiId(null);
+      return;
+    }
+    setExpandedAiId(report.id);
+    setAiField('species');
+    setAiHumanValue(report.species ?? '');
+  }
+
+  function handleAiFieldChange(
+    report: VolunteerReportDetail,
+    nextField: AIFeedbackField,
+  ) {
+    setAiField(nextField);
+    setAiHumanValue(getAiValueForField(report, nextField));
+  }
+
+  async function handleStatusUpdate(
+    reportId: string,
+    nextStatus: Extract<ReportStatus, 'In Progress' | 'Rescued' | 'Cancelled'>,
+  ) {
+    setUpdatingStatusId(reportId);
+    setQueueError(null);
+    setActionMessage(null);
+    try {
+      await updateReportStatus(
+        session?.access_token,
+        reportId,
+        nextStatus,
+        statusNotes[reportId],
+      );
+      setReports((prev) =>
+        prev.map((item) =>
+          item.id === reportId ? { ...item, status: nextStatus } : item,
+        ),
+      );
+      setActionMessage(
+        t('volunteer.statusUpdateSuccess', { status: nextStatus, id: reportId }),
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : t('volunteer.statusUpdateErrorFallback');
+      setQueueError(message);
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  }
+
+  async function handleSubmitAiFeedback(
+    report: VolunteerReportDetail,
+    confirmAiOnly: boolean,
+  ) {
+    const aiValue = getAiValueForField(report, aiField) || 'unknown';
+    const humanValue = confirmAiOnly ? aiValue : aiHumanValue.trim();
+
+    if (!confirmAiOnly && humanValue.length === 0) {
+      setQueueError(t('volunteer.aiOverrideRequired'));
+      return;
+    }
+
+    if (!confirmAiOnly && aiField === 'severity') {
+      const numeric = Number.parseFloat(humanValue);
+      if (!Number.isFinite(numeric) || numeric < 0 || numeric > 1) {
+        setQueueError(t('volunteer.aiOverrideRequired'));
+        return;
+      }
+    }
+
+    setSubmittingAiId(report.id);
+    setQueueError(null);
+    setActionMessage(null);
+    try {
+      await submitAiFeedback(session?.access_token, report.id, {
+        field: aiField,
+        ai_value: aiValue,
+        human_value: humanValue,
+      });
+      if (!confirmAiOnly) {
+        setReports((prev) =>
+          prev.map((item) => {
+            if (item.id !== report.id) {
+              return item;
+            }
+            if (aiField === 'species') {
+              return { ...item, species: humanValue };
+            }
+            if (aiField === 'condition') {
+              return { ...item, condition: humanValue as ConditionType };
+            }
+            return { ...item, severity: Number.parseFloat(humanValue) };
+          }),
+        );
+      }
+      setActionMessage(
+        t('volunteer.aiOverrideSuccess', { field: aiField, id: report.id }),
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : t('volunteer.aiOverrideErrorFallback');
+      setQueueError(message);
+    } finally {
+      setSubmittingAiId(null);
+    }
+  }
+
+  async function handleDuplicateAction(
+    reportId: string,
+    duplicateOf: string,
+    action: DuplicateAction,
+  ) {
+    const key = `${reportId}:${duplicateOf}`;
+    setProcessingDupKey(key);
+    setQueueError(null);
+    setActionMessage(null);
+    try {
+      await confirmDuplicate(
+        session?.access_token,
+        reportId,
+        duplicateOf,
+        action,
+      );
+      setReports((prev) =>
+        prev.map((item) => {
+          if (item.id !== reportId) {
+            return item;
+          }
+          if (action === 'merge') {
+            return { ...item, status: 'Duplicate' };
+          }
+          return {
+            ...item,
+            duplicate_candidates: (item.duplicate_candidates ?? []).filter(
+              (cand) => cand.report_id !== duplicateOf,
+            ),
+          };
+        }),
+      );
+      setActionMessage(
+        action === 'merge'
+          ? t('volunteer.duplicateMergeSuccess', {
+              id: reportId,
+              target: duplicateOf,
+            })
+          : t('volunteer.duplicateUnmergeSuccess', { target: duplicateOf }),
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : t('volunteer.duplicateErrorFallback');
+      setQueueError(message);
+    } finally {
+      setProcessingDupKey(null);
     }
   }
 
@@ -537,18 +729,289 @@ export function VolunteerDashboardPage() {
                         </p>
                       )}
 
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={!isPending || isAccepting}
-                        onClick={() => void handleAcceptRescue(report.id)}
-                      >
-                        {isAccepting
-                          ? t('volunteer.accepting')
-                          : isPending
-                            ? t('volunteer.acceptRescue')
-                            : report.status}
-                      </button>
+                      <div className="cta-row" style={{ marginTop: '0.5rem' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={!isPending || isAccepting}
+                          onClick={() => void handleAcceptRescue(report.id)}
+                        >
+                          {isAccepting
+                            ? t('volunteer.accepting')
+                            : isPending
+                              ? t('volunteer.acceptRescue')
+                              : report.status}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          aria-expanded={expandedAiId === report.id}
+                          onClick={() => handleToggleAiPanel(report)}
+                        >
+                          <SlidersHorizontal size={16} aria-hidden="true" />
+                          {expandedAiId === report.id
+                            ? t('volunteer.aiOverrideClose')
+                            : t('volunteer.aiOverrideToggle')}
+                        </button>
+                      </div>
+
+                      {(report.status === 'Accepted' ||
+                        report.status === 'In Progress') && (
+                        <div
+                          className="phase5-panel"
+                          role="group"
+                          aria-label={t('volunteer.statusControlsLabel')}
+                        >
+                          <div className="form-group" style={{ marginBottom: '0.5rem' }}>
+                            <label htmlFor={`status-note-${report.id}`}>
+                              {t('volunteer.statusNoteLabel')}
+                            </label>
+                            <input
+                              id={`status-note-${report.id}`}
+                              type="text"
+                              className="form-input"
+                              value={statusNotes[report.id] ?? ''}
+                              onChange={(e) =>
+                                setStatusNotes((prev) => ({
+                                  ...prev,
+                                  [report.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t('volunteer.statusNotePlaceholder')}
+                              maxLength={500}
+                            />
+                          </div>
+                          <div className="cta-row">
+                            {report.status === 'Accepted' && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                disabled={updatingStatusId === report.id}
+                                onClick={() =>
+                                  void handleStatusUpdate(report.id, 'In Progress')
+                                }
+                              >
+                                {updatingStatusId === report.id
+                                  ? t('volunteer.updatingStatus')
+                                  : t('volunteer.markInProgress')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              disabled={updatingStatusId === report.id}
+                              onClick={() =>
+                                void handleStatusUpdate(report.id, 'Rescued')
+                              }
+                            >
+                              {updatingStatusId === report.id
+                                ? t('volunteer.updatingStatus')
+                                : t('volunteer.markRescued')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              disabled={updatingStatusId === report.id}
+                              onClick={() =>
+                                void handleStatusUpdate(report.id, 'Cancelled')
+                              }
+                            >
+                              {t('volunteer.markCancelled')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {expandedAiId === report.id && (
+                        <div
+                          className="phase5-panel"
+                          role="region"
+                          aria-label={t('volunteer.aiOverrideHeading')}
+                        >
+                          <strong style={{ display: 'block', marginBottom: '0.5rem' }}>
+                            {t('volunteer.aiOverrideHeading')}
+                          </strong>
+                          <div className="coord-grid">
+                            <div className="form-group">
+                              <label htmlFor={`ai-field-${report.id}`}>
+                                {t('volunteer.aiOverrideFieldLabel')}
+                              </label>
+                              <select
+                                id={`ai-field-${report.id}`}
+                                className="form-select"
+                                value={aiField}
+                                onChange={(e) =>
+                                  handleAiFieldChange(
+                                    report,
+                                    e.target.value as AIFeedbackField,
+                                  )
+                                }
+                              >
+                                <option value="species">
+                                  {t('volunteer.aiOverrideFields.species')}
+                                </option>
+                                <option value="condition">
+                                  {t('volunteer.aiOverrideFields.condition')}
+                                </option>
+                                <option value="severity">
+                                  {t('volunteer.aiOverrideFields.severity')}
+                                </option>
+                              </select>
+                            </div>
+
+                            <div className="form-group">
+                              <label htmlFor={`ai-value-${report.id}`}>
+                                {t('volunteer.aiOverrideValueLabel')}
+                              </label>
+                              {aiField === 'condition' ? (
+                                <select
+                                  id={`ai-value-${report.id}`}
+                                  className="form-select"
+                                  value={aiHumanValue}
+                                  onChange={(e) => setAiHumanValue(e.target.value)}
+                                >
+                                  <option value="injured">
+                                    {t('report.conditions.injured')}
+                                  </option>
+                                  <option value="sick">
+                                    {t('report.conditions.sick')}
+                                  </option>
+                                  <option value="abandoned">
+                                    {t('report.conditions.abandoned')}
+                                  </option>
+                                  <option value="needs_assistance">
+                                    {t('report.conditions.needs_assistance')}
+                                  </option>
+                                </select>
+                              ) : aiField === 'severity' ? (
+                                <input
+                                  id={`ai-value-${report.id}`}
+                                  type="number"
+                                  min={0}
+                                  max={1}
+                                  step="0.05"
+                                  className="form-input"
+                                  value={aiHumanValue}
+                                  onChange={(e) => setAiHumanValue(e.target.value)}
+                                  placeholder={t(
+                                    'volunteer.aiOverrideSeverityPlaceholder',
+                                  )}
+                                />
+                              ) : (
+                                <input
+                                  id={`ai-value-${report.id}`}
+                                  type="text"
+                                  className="form-input"
+                                  value={aiHumanValue}
+                                  onChange={(e) => setAiHumanValue(e.target.value)}
+                                  placeholder={t(
+                                    'volunteer.aiOverrideSpeciesPlaceholder',
+                                  )}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="cta-row">
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              disabled={submittingAiId === report.id}
+                              onClick={() =>
+                                void handleSubmitAiFeedback(report, false)
+                              }
+                            >
+                              {submittingAiId === report.id
+                                ? t('volunteer.aiOverrideSubmitting')
+                                : t('volunteer.aiOverrideSubmit')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              disabled={submittingAiId === report.id}
+                              onClick={() =>
+                                void handleSubmitAiFeedback(report, true)
+                              }
+                            >
+                              {t('volunteer.aiOverrideConfirm')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {report.duplicate_candidates &&
+                        report.duplicate_candidates.length > 0 && (
+                          <div
+                            className="phase5-panel"
+                            role="region"
+                            aria-label={t('volunteer.duplicatesHeading')}
+                          >
+                            <strong
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                marginBottom: '0.5rem',
+                              }}
+                            >
+                              <GitMerge size={16} aria-hidden="true" />
+                              {t('volunteer.duplicatesHeading')}
+                            </strong>
+                            <ul className="checklist">
+                              {report.duplicate_candidates.map((cand) => {
+                                const dupKey = `${report.id}:${cand.report_id}`;
+                                const isProcessing = processingDupKey === dupKey;
+                                return (
+                                  <li
+                                    key={cand.report_id}
+                                    className="report-header-row"
+                                  >
+                                    <span className="field-hint">
+                                      {t('volunteer.duplicateMatchInfo', {
+                                        id: cand.report_id,
+                                        similarity: Math.round(cand.similarity * 100),
+                                        distance: Math.round(cand.distance_m),
+                                      })}
+                                    </span>
+                                    <div className="cta-row">
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary"
+                                        disabled={isProcessing}
+                                        onClick={() =>
+                                          void handleDuplicateAction(
+                                            report.id,
+                                            cand.report_id,
+                                            'merge',
+                                          )
+                                        }
+                                      >
+                                        {isProcessing
+                                          ? t('volunteer.processingDuplicate')
+                                          : t('volunteer.mergeDuplicate')}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        disabled={isProcessing}
+                                        onClick={() =>
+                                          void handleDuplicateAction(
+                                            report.id,
+                                            cand.report_id,
+                                            'unmerge',
+                                          )
+                                        }
+                                      >
+                                        {t('volunteer.unmergeDuplicate')}
+                                      </button>
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
                     </li>
                   );
                 })}

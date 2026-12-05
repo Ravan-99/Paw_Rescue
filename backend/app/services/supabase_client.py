@@ -664,6 +664,200 @@ class SupabaseClient:
             raise APIError("DATABASE_ERROR", "Unexpected response from accept_report_atomic", 502)
         return {"id": str(row["id"]), "status": str(row.get("status", "Accepted"))}
 
+    def update_report_status(
+        self,
+        report_id: str,
+        new_status: str,
+        changed_by: str,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically update report status and append status_history via RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_report_id": report_id,
+            "p_new_status": new_status,
+            "p_changed_by": changed_by,
+            "p_note": note,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/update_report_status_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call update_report_status_atomic: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to update report status", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "INVALID_STATUS_TRANSITION" in err_text:
+                raise APIError(
+                    "INVALID_STATUS_TRANSITION",
+                    "Report status cannot transition from a terminal state",
+                    409,
+                )
+            if "INVALID_STATUS" in err_text:
+                raise APIError("VALIDATION_ERROR", "Invalid report status", 400)
+            logger.error("update_report_status_atomic returned %s: %s", resp.status_code, err_text)
+            raise APIError("DATABASE_ERROR", "Failed to update report status", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from update_report_status_atomic",
+                502,
+            )
+        return {
+            "id": str(row["id"]),
+            "old_status": row.get("old_status"),
+            "new_status": str(row.get("new_status", new_status)),
+        }
+
+    def insert_ai_feedback(
+        self,
+        report_id: str,
+        field: str,
+        ai_value: str,
+        human_value: str,
+        volunteer_id: str,
+    ) -> dict[str, Any]:
+        """Insert HITL AI feedback and update the corresponding column on reports."""
+        if field not in {"species", "condition", "severity"}:
+            raise APIError(
+                "VALIDATION_ERROR",
+                "Field must be one of 'species', 'condition', or 'severity'",
+                400,
+            )
+
+        update_value: str | float = human_value
+        if field == "severity":
+            try:
+                update_value = float(human_value)
+            except ValueError as exc:
+                raise APIError(
+                    "VALIDATION_ERROR",
+                    "Severity human_value must be a number",
+                    400,
+                ) from exc
+            if not (0.0 <= update_value <= 1.0):
+                raise APIError(
+                    "VALIDATION_ERROR",
+                    "Severity human_value must be between 0.0 and 1.0",
+                    400,
+                )
+
+        url, key = self._require_configured()
+
+        try:
+            report_resp = httpx.patch(
+                f"{url}/rest/v1/reports",
+                headers=self._headers(key, prefer="return=representation"),
+                params={"id": f"eq.{report_id}"},
+                json={field: update_value},
+                timeout=self._timeout,
+            )
+            report_resp.raise_for_status()
+            updated_rows = report_resp.json()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to update report %s with AI feedback: %s", report_id, exc)
+            raise APIError(
+                "DATABASE_ERROR",
+                "Failed to update report with AI feedback",
+                502,
+            ) from exc
+
+        if not isinstance(updated_rows, list) or not updated_rows:
+            raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+
+        feedback_payload = {
+            "report_id": report_id,
+            "field": field,
+            "ai_value": ai_value,
+            "human_value": human_value,
+            "volunteer_id": volunteer_id,
+        }
+        try:
+            fb_resp = httpx.post(
+                f"{url}/rest/v1/ai_feedback",
+                headers=self._headers(key, prefer="return=representation"),
+                json=feedback_payload,
+                timeout=self._timeout,
+            )
+            fb_resp.raise_for_status()
+            fb_rows = fb_resp.json()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to insert ai_feedback for %s: %s", report_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to store AI feedback", 502) from exc
+
+        row = fb_rows[0] if isinstance(fb_rows, list) and fb_rows else fb_rows
+        if not isinstance(row, dict):
+            raise APIError("DATABASE_ERROR", "Unexpected response from ai_feedback insert", 502)
+        return row
+
+    def confirm_duplicate(
+        self,
+        report_id: str,
+        duplicate_of: str,
+        action: str,
+        volunteer_id: str,
+    ) -> dict[str, Any]:
+        """Merge or unmerge a duplicate report link via confirm_duplicate_atomic RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_report_id": report_id,
+            "p_duplicate_of": duplicate_of,
+            "p_action": action,
+            "p_volunteer_id": volunteer_id,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/confirm_duplicate_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call confirm_duplicate_atomic: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to confirm duplicate link", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "INVALID_DUPLICATE_TARGET" in err_text:
+                raise APIError(
+                    "VALIDATION_ERROR",
+                    "Cannot mark a report as a duplicate of itself",
+                    400,
+                )
+            if "INVALID_DUPLICATE_ACTION" in err_text:
+                raise APIError("VALIDATION_ERROR", "Invalid duplicate action", 400)
+            logger.error("confirm_duplicate_atomic returned %s: %s", resp.status_code, err_text)
+            raise APIError("DATABASE_ERROR", "Failed to confirm duplicate link", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "report_id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from confirm_duplicate_atomic",
+                502,
+            )
+        return {
+            "report_id": str(row["report_id"]),
+            "duplicate_of": str(row.get("duplicate_of", duplicate_of)),
+            "action": str(row.get("action", action)),
+            "link_status": str(
+                row.get("link_status", "confirmed" if action == "merge" else "rejected")
+            ),
+        }
+
     def register_volunteer(
         self,
         *,

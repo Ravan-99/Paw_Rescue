@@ -105,3 +105,25 @@ class ReverseGeocodeResponse(BaseModel):
 
     address_label: str | None = None
     request_id: str
+
+
+class UpdateStatusRequest(BaseModel):
+    """Request payload for PATCH /api/reports/<report_id>/status."""
+
+    status: ReportStatus
+    note: str | None = Field(default=None, max_length=500)
+
+
+class AIFeedbackRequest(BaseModel):
+    """Request payload for POST /api/reports/<report_id>/ai-feedback."""
+
+    field: Literal["species", "condition", "severity"]
+    ai_value: str
+    human_value: str
+
+
+class DuplicateConfirmRequest(BaseModel):
+    """Request payload for POST /api/duplicates/<report_id>/confirm."""
+
+    duplicate_of: str
+    action: Literal["merge", "unmerge"]
