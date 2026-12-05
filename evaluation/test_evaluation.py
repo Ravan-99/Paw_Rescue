@@ -65,11 +65,28 @@ def test_duplicate_prf_perfect() -> None:
 
 def test_evaluate_duplicates_thresholds() -> None:
     pairs = [
-        {"cosine_similarity": 0.92, "distance_km": 0.1, "time_diff_hours": 1.0, "is_duplicate": True},
-        {"cosine_similarity": 0.89, "distance_km": 1.5, "time_diff_hours": 1.0, "is_duplicate": False},
-        {"cosine_similarity": 0.60, "distance_km": 0.1, "time_diff_hours": 1.0, "is_duplicate": False},
+        {
+            "cosine_similarity": 0.92,
+            "distance_km": 0.1,
+            "time_diff_hours": 1.0,
+            "is_duplicate": True,
+        },
+        {
+            "cosine_similarity": 0.89,
+            "distance_km": 1.5,
+            "time_diff_hours": 1.0,
+            "is_duplicate": False,
+        },
+        {
+            "cosine_similarity": 0.60,
+            "distance_km": 0.1,
+            "time_diff_hours": 1.0,
+            "is_duplicate": False,
+        },
     ]
-    res = evaluate_duplicates(pairs, similarity_threshold=0.85, max_distance_km=0.5, max_time_diff_hours=24.0)
+    res = evaluate_duplicates(
+        pairs, similarity_threshold=0.85, max_distance_km=0.5, max_time_diff_hours=24.0
+    )
     assert res["precision"] == 1.0
     assert res["recall"] == 1.0
     assert res["f1"] == 1.0
@@ -77,7 +94,9 @@ def test_evaluate_duplicates_thresholds() -> None:
 
 def test_priority_score_formula() -> None:
     weights = PriorityWeights(alpha=0.5, beta=0.2, gamma=0.3, tau_km=5.0)
-    score = calculate_priority_score(severity=0.8, waiting_hours=2.0, distance_km=1.0, weights=weights)
+    score = calculate_priority_score(
+        severity=0.8, waiting_hours=2.0, distance_km=1.0, weights=weights
+    )
     expected = 0.5 * 0.8 + 0.2 * math.log1p(2.0) + 0.3 * math.exp(-1.0 / 5.0)
     assert score == pytest.approx(expected, rel=1e-6)
 
@@ -89,7 +108,10 @@ def test_dispatch_simulation_demo() -> None:
     prio_med = res["dispatch"]["priority_score"]["median_acceptance_time_min"]
     assert fifo_med >= 0.0
     assert prio_med >= 0.0
-    assert res["dispatch"]["priority_score"]["high_severity_median_min"] <= res["dispatch"]["fifo"]["high_severity_median_min"]
+    assert (
+        res["dispatch"]["priority_score"]["high_severity_median_min"]
+        <= res["dispatch"]["fifo"]["high_severity_median_min"]
+    )
 
 
 def test_simulate_dispatch_invalid_policy() -> None:
