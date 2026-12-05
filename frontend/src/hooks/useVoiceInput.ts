@@ -98,8 +98,13 @@ export function useVoiceInput(): UseVoiceInputResult {
     }
 
     if (recognitionRef.current) {
+      const prev = recognitionRef.current;
+      prev.onstart = null;
+      prev.onresult = null;
+      prev.onerror = null;
+      prev.onend = null;
       try {
-        recognitionRef.current.abort();
+        prev.abort();
       } catch {
         // Ignore abort errors
       }
@@ -112,11 +117,13 @@ export function useVoiceInput(): UseVoiceInputResult {
     recognition.interimResults = true;
 
     recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
       setError(null);
       setIsListening(true);
     };
 
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
+      if (recognitionRef.current !== recognition) return;
       const parts: string[] = [];
       for (let i = 0; i < event.results.length; i++) {
         const result = event.results[i];
@@ -128,11 +135,13 @@ export function useVoiceInput(): UseVoiceInputResult {
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      if (recognitionRef.current !== recognition) return;
       setError(event.error || 'speech-error');
       setIsListening(false);
     };
 
     recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
       setIsListening(false);
     };
 
@@ -152,6 +161,10 @@ export function useVoiceInput(): UseVoiceInputResult {
     return () => {
       const instance = recognitionRef.current;
       if (instance) {
+        instance.onstart = null;
+        instance.onresult = null;
+        instance.onerror = null;
+        instance.onend = null;
         try {
           instance.abort();
         } catch {

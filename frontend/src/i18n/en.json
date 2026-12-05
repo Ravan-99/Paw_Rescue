@@ -95,6 +95,8 @@
     "submitOffline": "Save to Offline Queue",
     "submitting": "Submitting report...",
     "queuedSuccess": "Saved to offline queue. It will sync automatically when you are back online.",
+    "queueSaveFailed": "Could not save report to offline storage. Please ensure browser storage is enabled and has space.",
+    "uploadFailed": "Could not upload the photo. Please check your connection or sign-in status and try again.",
     "submitError": "Could not submit report: {{message}}",
     "queueHeading": "Offline Report Queue",
     "queuedCount": "{{count}} report(s) queued offline",

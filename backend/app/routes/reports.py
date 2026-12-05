@@ -24,6 +24,22 @@ logger = logging.getLogger(__name__)
 reports_bp = Blueprint("reports", __name__)
 
 
+def _validate_storage_path_ownership(storage_path: str, user_id: str) -> str:
+    """Ensure a client-supplied storage_path belongs to the authenticated user."""
+    normalized = storage_path.strip()
+    prefix = f"{user_id}/"
+    if (
+        not normalized
+        or normalized.startswith("/")
+        or "\\" in normalized
+        or ".." in normalized
+        or not normalized.startswith(prefix)
+        or len(normalized) <= len(prefix)
+    ):
+        raise APIError("FORBIDDEN", "storage_path must belong to the authenticated user", 403)
+    return normalized
+
+
 def _run_optional_triage(
     *,
     run_ai_triage: bool,
@@ -71,11 +87,15 @@ def create_report() -> tuple[Response, int]:
 
     body = CreateReportRequest.model_validate(payload)
     user = g.current_user
+    storage_path: str | None = None
+    if body.storage_path is not None:
+        storage_path = _validate_storage_path_ownership(body.storage_path, user.id)
+
     supabase = get_supabase_client()
 
     raw_ai, embedding = _run_optional_triage(
         run_ai_triage=body.run_ai_triage,
-        storage_path=body.storage_path,
+        storage_path=storage_path,
     )
 
     raw_candidates: list[dict[str, Any]] = []
@@ -90,7 +110,7 @@ def create_report() -> tuple[Response, int]:
     if ai_confidence is None:
         ai_confidence = raw_ai.get("species_confidence")
 
-    persisted = supabase.create_report(
+    persisted = supabase.create_report_atomic(
         reporter_id=user.id,
         condition=body.condition.value,
         lat=body.location.lat,
@@ -101,23 +121,10 @@ def create_report() -> tuple[Response, int]:
         ai_confidence=ai_confidence,
         is_ai_suggestion=True,
         address_label=body.address_label,
+        storage_path=storage_path,
+        embedding=embedding,
     )
     report_id = str(persisted["id"])
-
-    if body.storage_path:
-        supabase.insert_report_image(
-            report_id=report_id,
-            storage_path=body.storage_path,
-            embedding=embedding,
-        )
-
-    supabase.insert_status_history(
-        report_id=report_id,
-        old_status=None,
-        new_status=ReportStatus.PENDING.value,
-        changed_by=user.id,
-        note="Report submitted",
-    )
 
     if raw_candidates:
         supabase.insert_duplicate_links(
@@ -126,6 +133,12 @@ def create_report() -> tuple[Response, int]:
         )
 
     coarse = persisted.get("coarse_location") or {}
+    persisted_images = persisted.get("image_urls")
+    image_urls = (
+        persisted_images
+        if isinstance(persisted_images, list)
+        else ([storage_path] if storage_path else [])
+    )
     summary = PublicReportSummary(
         id=report_id,
         description=persisted.get("description"),
@@ -137,7 +150,7 @@ def create_report() -> tuple[Response, int]:
         coarse_location=GeoPoint.model_validate(coarse),
         address_label=persisted.get("address_label"),
         status=ReportStatus(persisted.get("status", ReportStatus.PENDING.value)),
-        image_urls=[body.storage_path] if body.storage_path else [],
+        image_urls=image_urls,
         created_at=str(persisted["created_at"]),
     )
 

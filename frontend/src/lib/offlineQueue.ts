@@ -1,7 +1,7 @@
 import {
-  ApiError,
   createReport,
   runAiTriage,
+  uploadReportImage,
   type ConditionType,
   type CreateReportResponse,
   type GeoPoint,
@@ -14,6 +14,7 @@ export interface OfflineReportPayload {
   description?: string;
   location: GeoPoint;
   address_label?: string;
+  storage_path?: string;
   run_ai_triage?: boolean;
 }
 
@@ -34,6 +35,21 @@ export interface EnqueueOfflineReportInput {
   imageType?: string;
 }
 
+export interface EnqueueOfflineReportResult {
+  saved: boolean;
+  item?: QueuedReport;
+  error?: string;
+}
+
+export interface SyncOfflineReportsOptions {
+  uploadDataUrl?: (
+    dataUrl: string,
+    fileName: string,
+    mimeType?: string,
+  ) => Promise<string | undefined>;
+  userId?: string | null;
+}
+
 export interface SyncOfflineReportsResult {
   synced: number;
   failed: number;
@@ -42,10 +58,14 @@ export interface SyncOfflineReportsResult {
 }
 
 function getStorage(): Storage | null {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return null;
   }
-  return window.localStorage;
+  try {
+    return window.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function generateId(): string {
@@ -96,12 +116,11 @@ export function getQueuedReports(): QueuedReport[] {
     return [];
   }
 
-  const raw = storage.getItem(OFFLINE_QUEUE_STORAGE_KEY);
-  if (!raw) {
-    return [];
-  }
-
   try {
+    const raw = storage.getItem(OFFLINE_QUEUE_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as QueuedReport[]) : [];
   } catch {
@@ -109,39 +128,57 @@ export function getQueuedReports(): QueuedReport[] {
   }
 }
 
-function saveQueuedReports(items: QueuedReport[]): void {
+function saveQueuedReports(items: QueuedReport[]): { saved: boolean; error?: string } {
   const storage = getStorage();
   if (!storage) {
-    return;
+    return { saved: false, error: 'Local storage is unavailable.' };
   }
-  storage.setItem(OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(items));
+  try {
+    storage.setItem(OFFLINE_QUEUE_STORAGE_KEY, JSON.stringify(items));
+    return { saved: true };
+  } catch (err) {
+    return {
+      saved: false,
+      error: err instanceof Error ? err.message : 'Failed to save to local storage.',
+    };
+  }
 }
 
 export async function enqueueOfflineReport(
   input: EnqueueOfflineReportInput,
-): Promise<QueuedReport> {
-  let imageDataUrl = input.imageDataUrl;
-  let imageName = input.imageName;
-  let imageType = input.imageType;
+): Promise<EnqueueOfflineReportResult> {
+  try {
+    let imageDataUrl = input.imageDataUrl;
+    let imageName = input.imageName;
+    let imageType = input.imageType;
 
-  if (input.imageFile) {
-    imageDataUrl = await fileToDataUrl(input.imageFile);
-    imageName = input.imageFile.name;
-    imageType = input.imageFile.type;
+    if (input.imageFile) {
+      imageDataUrl = await fileToDataUrl(input.imageFile);
+      imageName = input.imageFile.name;
+      imageType = input.imageFile.type;
+    }
+
+    const item: QueuedReport = {
+      id: generateId(),
+      createdAt: new Date().toISOString(),
+      payload: input.payload,
+      ...(imageDataUrl ? { imageDataUrl, imageName, imageType } : {}),
+    };
+
+    const current = getQueuedReports();
+    current.push(item);
+    const saveResult = saveQueuedReports(current);
+    if (!saveResult.saved) {
+      return { saved: false, error: saveResult.error };
+    }
+
+    return { saved: true, item };
+  } catch (err) {
+    return {
+      saved: false,
+      error: err instanceof Error ? err.message : 'Failed to queue offline report.',
+    };
   }
-
-  const item: QueuedReport = {
-    id: generateId(),
-    createdAt: new Date().toISOString(),
-    payload: input.payload,
-    ...(imageDataUrl ? { imageDataUrl, imageName, imageType } : {}),
-  };
-
-  const current = getQueuedReports();
-  current.push(item);
-  saveQueuedReports(current);
-
-  return item;
 }
 
 export function removeQueuedReport(id: string): void {
@@ -153,6 +190,7 @@ export function removeQueuedReport(id: string): void {
 export async function syncOfflineReports(
   apiBaseUrl: string,
   accessToken?: string | null,
+  options?: SyncOfflineReportsOptions,
 ): Promise<SyncOfflineReportsResult> {
   const queue = getQueuedReports();
 
@@ -172,13 +210,30 @@ export async function syncOfflineReports(
   for (const item of queue) {
     try {
       let triageSuggestion = undefined;
+      let storagePath = item.payload.storage_path;
 
       if (item.imageDataUrl) {
-        const imageFile = dataUrlToFile(
-          item.imageDataUrl,
-          item.imageName ?? 'report-photo.jpg',
-          item.imageType ?? 'image/jpeg',
-        );
+        const fileName = item.imageName ?? 'report-photo.jpg';
+        const mimeType = item.imageType ?? 'image/jpeg';
+        const imageFile = dataUrlToFile(item.imageDataUrl, fileName, mimeType);
+
+        if (!storagePath) {
+          if (options?.uploadDataUrl) {
+            storagePath = await options.uploadDataUrl(
+              item.imageDataUrl,
+              fileName,
+              mimeType,
+            );
+            if (!storagePath) {
+              throw new Error('Failed to upload queued report image.');
+            }
+          } else if (options?.userId !== undefined) {
+            storagePath = await uploadReportImage(imageFile, options.userId);
+            if (!storagePath) {
+              throw new Error('Failed to upload queued report image.');
+            }
+          }
+        }
 
         try {
           triageSuggestion = await runAiTriage({
@@ -188,16 +243,21 @@ export async function syncOfflineReports(
             accessToken,
             apiBaseUrl,
           });
-        } catch (triageErr) {
-          // If AI triage returns an HTTP error (e.g. 503 degraded), still submit report
-          if (!(triageErr instanceof ApiError)) {
-            throw triageErr;
-          }
+        } catch {
+          // Any triage transport/API failure falls back to degraded manual triage
+          triageSuggestion = {
+            is_ai_suggestion: true,
+            model_status: 'degraded_manual_triage' as const,
+          };
         }
       }
 
+      const payloadToSubmit: OfflineReportPayload = storagePath
+        ? { ...item.payload, storage_path: storagePath }
+        : item.payload;
+
       const created = await createReport({
-        payload: item.payload,
+        payload: payloadToSubmit,
         accessToken,
         apiBaseUrl,
       });

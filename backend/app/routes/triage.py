@@ -4,12 +4,20 @@ from flask import Blueprint, Response, jsonify, request
 
 from app.auth import require_auth
 from app.errors import APIError
+from app.schemas.common import GeoPoint
 from app.schemas.reports import AITriageSuggestion, DuplicateCandidate
 from app.services.ai_triage import get_ai_triage_service
 from app.services.image_validation import validate_image_bytes
 from app.services.supabase_client import get_supabase_client
 
 triage_bp = Blueprint("triage", __name__)
+
+_ALLOWED_MIME_FORMATS: dict[str, str] = {
+    "image/jpeg": "jpeg",
+    "image/jpg": "jpeg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
 
 
 def _parse_optional_coordinates() -> tuple[float | None, float | None]:
@@ -25,9 +33,8 @@ def _parse_optional_coordinates() -> tuple[float | None, float | None]:
     except ValueError as exc:
         raise APIError("VALIDATION_ERROR", "Invalid lat/lng coordinate format", 400) from exc
 
-    if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
-        raise APIError("VALIDATION_ERROR", "Coordinates out of valid WGS-84 bounds", 400)
-    return lat, lng
+    point = GeoPoint(lat=lat, lng=lng)
+    return point.lat, point.lng
 
 
 @triage_bp.post("/api/triage")
@@ -38,11 +45,27 @@ def run_triage() -> tuple[Response, int]:
     if uploaded is None:
         raise APIError("VALIDATION_ERROR", "Missing 'image' file in multipart form data", 400)
 
+    mimetype = (uploaded.mimetype or "").strip().lower()
+    expected_format = _ALLOWED_MIME_FORMATS.get(mimetype)
+    if expected_format is None:
+        raise APIError(
+            "INVALID_IMAGE",
+            "Unsupported or missing image MIME type. Allowed: image/jpeg, image/png, image/webp.",
+            400,
+        )
+
     image_bytes = uploaded.read()
     if not image_bytes:
         raise APIError("VALIDATION_ERROR", "Uploaded 'image' file is empty", 400)
 
-    validate_image_bytes(image_bytes)
+    detected_format = validate_image_bytes(image_bytes)
+    if detected_format != expected_format:
+        raise APIError(
+            "INVALID_IMAGE",
+            f"Image MIME type '{mimetype}' does not match detected format '{detected_format}'.",
+            400,
+        )
+
     lat, lng = _parse_optional_coordinates()
 
     raw_result = get_ai_triage_service().analyze_image(image_bytes)

@@ -31,6 +31,7 @@ import {
   ImageCompressionError,
 } from '../lib/imageCompression';
 import {
+  dataUrlToFile,
   enqueueOfflineReport,
   getQueuedReports,
   syncOfflineReports,
@@ -110,6 +111,7 @@ export function ReportPage() {
   );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const selectionGenRef = useRef(0);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -142,6 +144,7 @@ export function ReportPage() {
 
   async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    const gen = ++selectionGenRef.current;
     setImageError(null);
 
     if (!file) {
@@ -151,6 +154,9 @@ export function ReportPage() {
     setIsCompressing(true);
     try {
       const compressed = await compressImageToLimit(file);
+      if (gen !== selectionGenRef.current) {
+        return;
+      }
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
       }
@@ -158,6 +164,9 @@ export function ReportPage() {
       setCompressedFile(compressed);
       setPreviewUrl(URL.createObjectURL(compressed));
     } catch (err) {
+      if (gen !== selectionGenRef.current) {
+        return;
+      }
       setCompressedFile(null);
       setOriginalSize(null);
       if (previewUrl) {
@@ -170,11 +179,14 @@ export function ReportPage() {
         setImageError(t('report.imageErrors.COMPRESSION_FAILED'));
       }
     } finally {
-      setIsCompressing(false);
+      if (gen === selectionGenRef.current) {
+        setIsCompressing(false);
+      }
     }
   }
 
   function handleRemovePhoto() {
+    selectionGenRef.current += 1;
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
     }
@@ -182,6 +194,7 @@ export function ReportPage() {
     setCompressedFile(null);
     setOriginalSize(null);
     setImageError(null);
+    setIsCompressing(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -228,6 +241,13 @@ export function ReportPage() {
       const result = await syncOfflineReports(
         getApiBaseUrl(),
         session?.access_token,
+        {
+          uploadDataUrl: (dataUrl, fileName, mimeType) =>
+            uploadReportImage(
+              dataUrlToFile(dataUrl, fileName, mimeType),
+              user?.id,
+            ),
+        },
       );
       setQueuedCount(result.remaining);
 
@@ -284,12 +304,16 @@ export function ReportPage() {
     if (!isOnline) {
       setIsSubmitting(true);
       try {
-        await enqueueOfflineReport({
+        const enqueueResult = await enqueueOfflineReport({
           payload,
           imageFile: compressedFile,
         });
-        setQueuedCount(getQueuedReports().length);
-        setStatusMessage(t('report.queuedSuccess'));
+        if (enqueueResult.saved) {
+          setQueuedCount(getQueuedReports().length);
+          setStatusMessage(t('report.queuedSuccess'));
+        } else {
+          setFormError(t('report.queueSaveFailed'));
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -305,6 +329,10 @@ export function ReportPage() {
 
       if (compressedFile) {
         storagePath = await uploadReportImage(compressedFile, user?.id);
+        if (!storagePath) {
+          setFormError(t('report.uploadFailed'));
+          return;
+        }
         try {
           preTriage = await runAiTriage({
             image: compressedFile,
@@ -313,10 +341,7 @@ export function ReportPage() {
             accessToken,
             apiBaseUrl,
           });
-        } catch (triageErr) {
-          if (!(triageErr instanceof ApiError)) {
-            throw triageErr;
-          }
+        } catch {
           preTriage = {
             is_ai_suggestion: true,
             model_status: 'degraded_manual_triage',
@@ -342,12 +367,16 @@ export function ReportPage() {
       if (err instanceof ApiError) {
         setFormError(t('report.submitError', { message: err.message }));
       } else {
-        await enqueueOfflineReport({
+        const enqueueResult = await enqueueOfflineReport({
           payload,
           imageFile: compressedFile,
         });
-        setQueuedCount(getQueuedReports().length);
-        setStatusMessage(t('report.queuedSuccess'));
+        if (enqueueResult.saved) {
+          setQueuedCount(getQueuedReports().length);
+          setStatusMessage(t('report.queuedSuccess'));
+        } else {
+          setFormError(t('report.queueSaveFailed'));
+        }
       }
     } finally {
       setIsSubmitting(false);

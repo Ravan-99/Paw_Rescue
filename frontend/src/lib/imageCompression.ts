@@ -57,8 +57,14 @@ function canvasToBlob(
   });
 }
 
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
 function buildOutputFilename(originalName: string, outputMime: string): string {
-  const ext = outputMime === 'image/webp' ? 'webp' : 'jpg';
+  const ext = MIME_TO_EXT[outputMime] ?? 'png';
   const dotIdx = originalName.lastIndexOf('.');
   const stem = dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName;
   return `${stem || 'report-photo'}.${ext}`;
@@ -118,8 +124,9 @@ export async function compressImageToLimit(
     for (const quality of qualitySteps) {
       const blob = await canvasToBlob(canvas, outputMime, quality);
       if (blob && blob.size <= maxBytes) {
-        return new File([blob], buildOutputFilename(file.name, outputMime), {
-          type: outputMime,
+        const actualMime = blob.type || 'image/png';
+        return new File([blob], buildOutputFilename(file.name, actualMime), {
+          type: actualMime,
           lastModified: Date.now(),
         });
       }

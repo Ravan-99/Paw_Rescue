@@ -4,8 +4,6 @@ import hashlib
 import logging
 import os
 import threading
-import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -115,23 +113,14 @@ class SupabaseClient:
         address_label: str | None = None,
     ) -> dict[str, Any]:
         """Insert a report row and return the persisted record with coarse_location."""
+        if not self.is_configured:
+            raise APIError(
+                "PERSISTENCE_UNAVAILABLE",
+                "Database persistence is not configured",
+                503,
+            )
+
         url, key = self._resolve_config()
-        if not url or not key:
-            report_id = str(uuid.uuid4())
-            return {
-                "id": report_id,
-                "reporter_id": reporter_id,
-                "description": description,
-                "species": species,
-                "condition": condition,
-                "severity": severity,
-                "ai_confidence": ai_confidence,
-                "is_ai_suggestion": is_ai_suggestion,
-                "coarse_location": coarsen_coordinates(lat, lng, seed=report_id),
-                "address_label": address_label,
-                "status": "Pending",
-                "created_at": datetime.now(UTC).isoformat(),
-            }
 
         payload: dict[str, Any] = {
             "reporter_id": reporter_id,
@@ -163,6 +152,75 @@ class SupabaseClient:
             row = rows[0] if isinstance(rows, list) and rows else rows
         except httpx.HTTPError as exc:
             logger.error("Failed to insert report into Supabase: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to persist report", 502) from exc
+
+        report_id = str(row["id"])
+        row["coarse_location"] = _parse_geo_point(
+            row.get("coarse_location"),
+            lat,
+            lng,
+            seed=report_id,
+        )
+        return row
+
+    def create_report_atomic(
+        self,
+        *,
+        reporter_id: str,
+        condition: str,
+        lat: float,
+        lng: float,
+        description: str | None = None,
+        species: str | None = None,
+        severity: float | None = None,
+        ai_confidence: float | None = None,
+        is_ai_suggestion: bool = True,
+        address_label: str | None = None,
+        storage_path: str | None = None,
+        embedding: list[float] | None = None,
+    ) -> dict[str, Any]:
+        """Atomically insert report, status_history, and optional report_images via RPC."""
+        if not self.is_configured:
+            raise APIError(
+                "PERSISTENCE_UNAVAILABLE",
+                "Database persistence is not configured",
+                503,
+            )
+
+        url, key = self._resolve_config()
+        payload: dict[str, Any] = {
+            "p_reporter_id": reporter_id,
+            "p_description": description,
+            "p_condition": condition,
+            "p_lat": lat,
+            "p_lng": lng,
+            "p_address_label": address_label,
+            "p_species": species,
+            "p_severity": severity,
+            "p_ai_confidence": ai_confidence,
+            "p_is_ai_suggestion": is_ai_suggestion,
+            "p_storage_path": storage_path,
+            "p_embedding": _format_vector(embedding),
+        }
+
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/create_report_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            row = data[0] if isinstance(data, list) and data else data
+            if not isinstance(row, dict) or "id" not in row:
+                raise APIError(
+                    "DATABASE_ERROR",
+                    "Unexpected response from create_report_atomic",
+                    502,
+                )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to create report atomically in Supabase: %s", exc)
             raise APIError("DATABASE_ERROR", "Failed to persist report", 502) from exc
 
         report_id = str(row["id"])

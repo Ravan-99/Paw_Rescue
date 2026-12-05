@@ -5,6 +5,7 @@ import { AuthProvider } from '../context/AuthContext';
 import i18n from '../i18n';
 import bnTranslations from '../i18n/bn.json';
 import enTranslations from '../i18n/en.json';
+import * as api from '../lib/api';
 import {
   compressImageToLimit,
   ImageCompressionError,
@@ -80,7 +81,7 @@ describe('offlineQueue', () => {
   });
 
   it('enqueues, reads, and removes reports in localStorage', async () => {
-    const item = await enqueueOfflineReport({
+    const result = await enqueueOfflineReport({
       payload: {
         condition: 'injured',
         description: 'Limping near park gate',
@@ -88,11 +89,100 @@ describe('offlineQueue', () => {
       },
     });
 
+    expect(result.saved).toBe(true);
+    expect(result.item).toBeDefined();
     expect(getQueuedReports()).toHaveLength(1);
-    expect(getQueuedReports()[0]?.id).toBe(item.id);
+    expect(getQueuedReports()[0]?.id).toBe(result.item?.id);
 
-    removeQueuedReport(item.id);
+    removeQueuedReport(result.item!.id);
     expect(getQueuedReports()).toHaveLength(0);
+  });
+
+  it('handles localStorage SecurityError gracefully in getQueuedReports and enqueueOfflineReport', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+
+    expect(getQueuedReports()).toEqual([]);
+
+    const result = await enqueueOfflineReport({
+      payload: {
+        condition: 'injured',
+        location: { lat: 23.8103, lng: 90.4125 },
+      },
+    });
+
+    expect(result.saved).toBe(false);
+    expect(result.error).toBeDefined();
+  });
+
+  it('keeps queued item when uploadDataUrl fails or returns empty, and sets storage_path when upload succeeds', async () => {
+    await enqueueOfflineReport({
+      payload: {
+        condition: 'injured',
+        location: { lat: 23.8103, lng: 90.4125 },
+      },
+      imageDataUrl: 'data:image/jpeg;base64,AAAA',
+      imageName: 'dog.jpg',
+      imageType: 'image/jpeg',
+    });
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const emptyUploadResult = await syncOfflineReports(
+      'http://localhost:5000',
+      'token-abc',
+      {
+        uploadDataUrl: async () => undefined,
+      },
+    );
+    expect(emptyUploadResult.synced).toBe(0);
+    expect(emptyUploadResult.failed).toBe(1);
+    expect(emptyUploadResult.remaining).toBe(1);
+    expect(getQueuedReports()).toHaveLength(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Triage fails with network TypeError, upload succeeds -> falls back to degraded_manual_triage and still creates report with storage_path
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            report: {
+              id: 'rep-with-photo',
+              condition: 'injured',
+              status: 'Pending',
+              coarse_location: { lat: 23.8103, lng: 90.4125 },
+              created_at: '2026-12-05T18:20:00Z',
+            },
+            ai_triage: {
+              is_ai_suggestion: true,
+              model_status: 'degraded_manual_triage',
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const successResult = await syncOfflineReports(
+      'http://localhost:5000',
+      'token-abc',
+      {
+        uploadDataUrl: async () => 'user-1/dog.jpg',
+      },
+    );
+    expect(successResult.synced).toBe(1);
+    expect(successResult.failed).toBe(0);
+    expect(successResult.remaining).toBe(0);
+    expect(getQueuedReports()).toHaveLength(0);
+
+    const createCall = fetchMock.mock.calls[1];
+    expect(createCall?.[0]).toBe('http://localhost:5000/api/reports');
+    const submittedBody = JSON.parse(String(createCall?.[1]?.body)) as {
+      storage_path?: string;
+    };
+    expect(submittedBody.storage_path).toBe('user-1/dog.jpg');
   });
 
   it('does not sync while offline, then replays and clears queue when online', async () => {
@@ -308,5 +398,140 @@ describe('ReportPage', () => {
     expect(
       screen.getByText(/ai triage is currently unavailable/i),
     ).toBeInTheDocument();
+  });
+
+  it('stops before createReport and retains photo when storagePath upload returns empty', async () => {
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:mock-preview'),
+      revokeObjectURL: vi.fn(),
+    });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderReportPage();
+
+    const fileInput = screen.getByLabelText(/animal photo/i) as HTMLInputElement;
+    const smallFile = new File([new Uint8Array(512)], 'cat.jpg', {
+      type: 'image/jpeg',
+    });
+    fireEvent.change(fileInput, { target: { files: [smallFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/latitude/i), {
+      target: { value: '23.8103' },
+    });
+    fireEvent.change(screen.getByLabelText(/longitude/i), {
+      target: { value: '90.4125' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /submit rescue report/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/could not upload the photo/i)).toBeInTheDocument();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
+  });
+
+  it('falls back to degraded_manual_triage and still submits createReport when triage throws TypeError', async () => {
+    vi.stubGlobal('URL', {
+      ...URL,
+      createObjectURL: vi.fn(() => 'blob:mock-preview'),
+      revokeObjectURL: vi.fn(),
+    });
+
+    vi.spyOn(api, 'uploadReportImage').mockResolvedValueOnce('user-1/cat.jpg');
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            report: {
+              id: 'rep-degraded-1',
+              condition: 'injured',
+              status: 'Pending',
+              coarse_location: { lat: 23.8103, lng: 90.4125 },
+              created_at: '2026-12-05T18:30:00Z',
+            },
+            ai_triage: {
+              is_ai_suggestion: true,
+              model_status: 'degraded_manual_triage',
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderReportPage();
+
+    const fileInput = screen.getByLabelText(/animal photo/i) as HTMLInputElement;
+    const smallFile = new File([new Uint8Array(512)], 'cat.jpg', {
+      type: 'image/jpeg',
+    });
+    fireEvent.change(fileInput, { target: { files: [smallFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/latitude/i), {
+      target: { value: '23.8103' },
+    });
+    fireEvent.change(screen.getByLabelText(/longitude/i), {
+      target: { value: '90.4125' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /submit rescue report/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/rescue report submitted successfully \(id: rep-degraded-1\)/i),
+      ).toBeInTheDocument();
+    });
+
+    expect(
+      screen.getByText(/ai triage is currently unavailable/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not crash ReportPage when localStorage throws SecurityError', async () => {
+    vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access denied', 'SecurityError');
+    });
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+
+    renderReportPage();
+
+    fireEvent.change(screen.getByLabelText(/latitude/i), {
+      target: { value: '23.8103' },
+    });
+    fireEvent.change(screen.getByLabelText(/longitude/i), {
+      target: { value: '90.4125' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /save to offline queue/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/could not save report to offline storage/i),
+      ).toBeInTheDocument();
+    });
   });
 });
