@@ -14,6 +14,8 @@ from werkzeug.exceptions import HTTPException
 from app.config import Settings
 from app.errors import APIError, build_error_response, get_request_id
 from app.routes.health import health_bp
+from app.routes.reports import reports_bp
+from app.routes.triage import triage_bp
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -49,6 +51,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     _register_request_id_hooks(app)
     _register_error_handlers(app)
     app.register_blueprint(health_bp)
+    app.register_blueprint(triage_bp)
+    app.register_blueprint(reports_bp)
 
     return app
 
