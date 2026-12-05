@@ -48,3 +48,14 @@
   - Reviewer/Fixer Agent signed off on Phase 4.
   - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (39 passed).
   - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (23 passed across 3 files), `npm run build` (PWA SW generated).
+
+## Phase 5: Live Status Tracking, Human-in-the-Loop & QA Suite (`v0.5.0`) — ✅ Complete
+- **Done:**
+  - `/supabase/migrations/0007_status_and_hitl_rpcs.sql`: `update_report_status_atomic` (terminal state guard, `rescue_assignments.completed_at`, `status_history`, `notifications`), `confirm_duplicate_atomic` (`merge`/`unmerge`), and idempotent `supabase_realtime` publication.
+  - `/backend/`: `PATCH /api/reports/:id/status`, `POST /api/reports/:id/ai-feedback`, `POST /api/duplicates/:id/confirm`, and `tests/locustfile.py`.
+  - `/frontend/`: `useRealtimeReports` hook (`MapPage` & `ReportPage`), `VolunteerDashboardPage` status progression + AI override + duplicate merge/unmerge controls, `playwright.config.ts` & `e2e/rescue-flow.spec.ts`, and `vitest.config.ts` `e2e/` exclusion.
+  - `/docs/SECURITY_AUDIT.md`: Full security & secrets audit.
+- **Verified:**
+  - Reviewer/Fixer Agent signed off on Phase 5.
+  - Backend: `uv run --no-sync ruff check .` (All checks passed), `uv run --no-sync python -m pytest -v` (43 passed), `locustfile.py` compiled cleanly.
+  - Frontend: `npm run lint`, `npm run typecheck`, `npm test -- --run` (29 passed across 4 files), `npx playwright test --list` (1 E2E spec discovered), `npm run build` (PWA SW generated).

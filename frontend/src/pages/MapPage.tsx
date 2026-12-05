@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, MapPin, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, MapPin, Radio, RefreshCw, ShieldCheck } from 'lucide-react';
 import { LeafletMap, type LeafletMapMarker } from '../components/LeafletMap';
+import { useRealtimeReports } from '../hooks/useRealtimeReports';
 import { fetchPublicReports, type PublicReportSummary } from '../lib/api';
 
 const STATUS_FILTERS = [
@@ -54,6 +55,12 @@ export function MapPage() {
     void loadReports(statusFilter);
   }, [loadReports, statusFilter]);
 
+  const { isLive, isConfigured: isRealtimeConfigured } = useRealtimeReports({
+    onReportChange: () => {
+      void loadReports(statusFilter);
+    },
+  });
+
   const markers: LeafletMapMarker[] = useMemo(
     () =>
       reports.map((report) => {
@@ -102,15 +109,25 @@ export function MapPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void loadReports(statusFilter)}
-            disabled={loading}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            {t('map.refresh')}
-          </button>
+          <div className="size-badges">
+            <span className="pill-badge realtime-badge" role="status">
+              <Radio size={14} aria-hidden="true" />
+              {isLive
+                ? t('map.realtimeLive')
+                : isRealtimeConfigured
+                  ? t('map.realtimeConnecting')
+                  : t('map.realtimeOffline')}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void loadReports(statusFilter)}
+              disabled={loading}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              {t('map.refresh')}
+            </button>
+          </div>
         </div>
 
         <div className="notice-box info" role="note">

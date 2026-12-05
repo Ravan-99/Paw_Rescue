@@ -116,7 +116,12 @@
     "aiConfidence": "নিশ্চয়তা",
     "aiNoAnimal": "ছবিতে স্পষ্টভাবে প্রাণী শনাক্ত হয়নি — মানব পর্যালোচনার জন্য পাঠানো হয়েছে।",
     "aiUnknown": "অজানা",
-    "reportSavedSuccess": "উদ্ধার রিপোর্ট সফলভাবে জমা হয়েছে (আইডি: {{id}})।"
+    "reportSavedSuccess": "উদ্ধার রিপোর্ট সফলভাবে জমা হয়েছে (আইডি: {{id}})।",
+    "latestStatusHeading": "সর্বশেষ রিপোর্টের অবস্থা",
+    "latestStatusId": "রিপোর্ট আইডি: {{id}}",
+    "latestStatusLabel": "বর্তমান অবস্থা",
+    "realtimeLive": "লাইভ স্ট্যাটাস ট্র্যাকিং চালু",
+    "realtimeOffline": "লাইভ স্ট্যাটাস ট্র্যাকিং অনুপলব্ধ"
   },
   "map": {
     "title": "লাইভ উদ্ধার ম্যাপ",
@@ -140,7 +145,10 @@
     "emptyList": "এই ফিল্টারে কোনো উদ্ধার রিপোর্ট পাওয়া যায়নি।",
     "loadError": "রিপোর্ট লোড করা যায়নি: {{message}}",
     "loadErrorFallback": "পাবলিক রিপোর্ট লোড করতে ব্যর্থ হয়েছে।",
-    "coarseCoords": "আনুমানিক অবস্থান: {{lat}}, {{lng}}"
+    "coarseCoords": "আনুমানিক অবস্থান: {{lat}}, {{lng}}",
+    "realtimeLive": "লাইভ আপডেট চালু",
+    "realtimeConnecting": "লাইভ আপডেট সংযুক্ত হচ্ছে...",
+    "realtimeOffline": "লাইভ আপডেট নিষ্ক্রিয়"
   },
   "volunteer": {
     "title": "স্বেচ্ছাসেবক ড্যাশবোর্ড",
@@ -179,7 +187,42 @@
     "acceptRescue": "উদ্ধার গ্রহণ করুন",
     "accepting": "গ্রহণ করা হচ্ছে...",
     "acceptSuccess": "উদ্ধার গৃহীত হয়েছে (রিপোর্ট আইডি: {{id}})।",
-    "acceptErrorFallback": "উদ্ধার রিপোর্ট গ্রহণ করা যায়নি।"
+    "acceptErrorFallback": "উদ্ধার রিপোর্ট গ্রহণ করা যায়নি।",
+    "statusControlsLabel": "অবস্থা আপডেট করুন",
+    "statusNoteLabel": "স্ট্যাটাস নোট (ঐচ্ছিক)",
+    "statusNotePlaceholder": "যেমন স্বেচ্ছাসেবক পথে আছেন, প্রাণীটি স্থিতিশীল...",
+    "markInProgress": "চলমান",
+    "markRescued": "উদ্ধারকৃত",
+    "markCancelled": "বাতিল",
+    "updatingStatus": "আপডেট হচ্ছে...",
+    "statusUpdateSuccess": "অবস্থা {{status}}-এ আপডেট হয়েছে (রিপোর্ট আইডি: {{id}})।",
+    "statusUpdateErrorFallback": "রিপোর্টের অবস্থা আপডেট করা যায়নি।",
+    "aiOverrideHeading": "এআই সংশোধন / নিশ্চিতকরণ (হিউম্যান-ইন-দ্য-লুপ)",
+    "aiOverrideToggle": "এআই সংশোধন / নিশ্চিত করুন",
+    "aiOverrideClose": "এআই সংশোধন লুকান",
+    "aiOverrideFieldLabel": "পর্যালোচনার ক্ষেত্র",
+    "aiOverrideFields": {
+      "species": "প্রজাতি",
+      "condition": "অবস্থা",
+      "severity": "তীব্রতা (০–১)"
+    },
+    "aiOverrideValueLabel": "মানব নির্ধারিত মান",
+    "aiOverrideSpeciesPlaceholder": "যেমন dog, cat, bird",
+    "aiOverrideSeverityPlaceholder": "০.০ থেকে ১.০ (যেমন ০.৮৫)",
+    "aiOverrideSubmit": "মানব সংশোধন সংরক্ষণ করুন",
+    "aiOverrideConfirm": "এআই মান নিশ্চিত করুন",
+    "aiOverrideSubmitting": "মতামত সংরক্ষণ হচ্ছে...",
+    "aiOverrideSuccess": "{{field}}-এর জন্য মানব মতামত সংরক্ষিত হয়েছে (রিপোর্ট আইডি: {{id}})।",
+    "aiOverrideErrorFallback": "এআই মতামত সংরক্ষণ করা যায়নি।",
+    "aiOverrideRequired": "সংরক্ষণ করার আগে অনুগ্রহ করে একটি সঠিক মান লিখুন।",
+    "duplicatesHeading": "সম্ভাব্য ডুপ্লিকেট রিপোর্ট",
+    "duplicateMatchInfo": "রিপোর্ট {{id}} · {{similarity}}% মিল · {{distance}} মি. দূরে",
+    "mergeDuplicate": "মার্জ করুন",
+    "unmergeDuplicate": "আনমার্জ করুন",
+    "processingDuplicate": "প্রক্রিয়াকরণ হচ্ছে...",
+    "duplicateMergeSuccess": "রিপোর্ট {{id}}-কে {{target}}-এর ডুপ্লিকেট হিসেবে মার্জ করা হয়েছে।",
+    "duplicateUnmergeSuccess": "{{target}}-এর সাথে ডুপ্লিকেট সংযোগ আনমার্জ করা হয়েছে।",
+    "duplicateErrorFallback": "ডুপ্লিকেট সংযোগ আপডেট করা যায়নি।"
   },
   "auth": {
     "signInTitle": "PawRescue-তে সাইন ইন করুন",

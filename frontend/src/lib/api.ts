@@ -2,6 +2,14 @@ import { supabase } from './supabase';
 
 export type ConditionType = 'injured' | 'sick' | 'abandoned' | 'needs_assistance';
 
+export type ReportStatus =
+  | 'Pending'
+  | 'Accepted'
+  | 'In Progress'
+  | 'Rescued'
+  | 'Cancelled'
+  | 'Duplicate';
+
 export interface GeoPoint {
   lat: number;
   lng: number;
@@ -103,6 +111,53 @@ export interface VolunteerRegisterResponse {
 export interface ReverseGeocodeResponse {
   address_label?: string | null;
   display_name?: string | null;
+  request_id?: string;
+}
+
+export interface UpdateStatusRequest {
+  status: ReportStatus;
+  note?: string;
+}
+
+export interface UpdateStatusResponse {
+  report?: VolunteerReportDetail | PublicReportSummary;
+  status?: ReportStatus;
+  request_id?: string;
+}
+
+export type AIFeedbackField = 'species' | 'condition' | 'severity';
+
+export interface AIFeedbackRequest {
+  field: AIFeedbackField;
+  ai_value: string;
+  human_value: string;
+}
+
+export interface AIFeedbackResponse {
+  feedback?: {
+    id?: string;
+    report_id: string;
+    field: AIFeedbackField;
+    ai_value: string;
+    human_value: string;
+  };
+  message?: string;
+  request_id?: string;
+}
+
+export type DuplicateAction = 'merge' | 'unmerge';
+
+export interface DuplicateConfirmRequest {
+  duplicate_of: string;
+  action: DuplicateAction;
+}
+
+export interface DuplicateConfirmResponse {
+  report_id?: string;
+  duplicate_of?: string;
+  action?: DuplicateAction;
+  status?: ReportStatus;
+  message?: string;
   request_id?: string;
 }
 
@@ -351,4 +406,94 @@ export async function reverseGeocode(
   }
 
   return (await response.json()) as ReverseGeocodeResponse;
+}
+
+export async function updateReportStatus(
+  accessToken: string | null | undefined,
+  reportId: string,
+  status: ReportStatus,
+  note?: string,
+  apiBaseUrl?: string,
+): Promise<UpdateStatusResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const body: UpdateStatusRequest = { status };
+  if (note && note.trim().length > 0) {
+    body.note = note.trim();
+  }
+
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}/status`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as UpdateStatusResponse;
+}
+
+export async function submitAiFeedback(
+  accessToken: string | null | undefined,
+  reportId: string,
+  payload: AIFeedbackRequest,
+  apiBaseUrl?: string,
+): Promise<AIFeedbackResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}/ai-feedback`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as AIFeedbackResponse;
+}
+
+export async function confirmDuplicate(
+  accessToken: string | null | undefined,
+  reportId: string,
+  duplicateOf: string,
+  action: DuplicateAction,
+  apiBaseUrl?: string,
+): Promise<DuplicateConfirmResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const body: DuplicateConfirmRequest = {
+    duplicate_of: duplicateOf,
+    action,
+  };
+
+  const response = await fetch(
+    `${baseUrl}/api/duplicates/${encodeURIComponent(reportId)}/confirm`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as DuplicateConfirmResponse;
 }

@@ -9,12 +9,14 @@ from app.auth import authenticate_request, require_auth, require_role
 from app.errors import APIError, get_request_id
 from app.schemas.common import ConditionType, GeoPoint, ReportStatus
 from app.schemas.reports import (
+    AIFeedbackRequest,
     AITriageSuggestion,
     CreateReportRequest,
     CreateReportResponse,
     DuplicateCandidate,
     PaginatedReports,
     PublicReportSummary,
+    UpdateStatusRequest,
     VolunteerReportDetail,
 )
 from app.services.ai_triage import get_ai_triage_service
@@ -366,3 +368,53 @@ def accept_report(report_id: str) -> tuple[Response, int]:
             "request_id": get_request_id(),
         }
     ), 200
+
+
+@reports_bp.patch("/api/reports/<report_id>/status")
+@require_role("volunteer", "organization", "admin")
+def update_report_status(report_id: str) -> tuple[Response, int]:
+    """Update a report's lifecycle status as a verified rescuer."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise APIError("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+
+    body = UpdateStatusRequest.model_validate(payload)
+    supabase = get_supabase_client()
+    _ensure_verified_rescuer(supabase, g.current_user.id)
+
+    updated = supabase.update_report_status(
+        report_id=report_id,
+        new_status=body.status.value,
+        changed_by=g.current_user.id,
+        note=body.note,
+    )
+    return jsonify(
+        {
+            "id": updated["id"],
+            "old_status": updated.get("old_status"),
+            "status": updated["new_status"],
+            "request_id": get_request_id(),
+        }
+    ), 200
+
+
+@reports_bp.post("/api/reports/<report_id>/ai-feedback")
+@require_role("volunteer", "organization", "admin")
+def submit_ai_feedback(report_id: str) -> tuple[Response, int]:
+    """Record volunteer confirmation or override of an AI triage suggestion."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise APIError("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+
+    body = AIFeedbackRequest.model_validate(payload)
+    supabase = get_supabase_client()
+    _ensure_verified_rescuer(supabase, g.current_user.id)
+
+    feedback = supabase.insert_ai_feedback(
+        report_id=report_id,
+        field=body.field,
+        ai_value=body.ai_value,
+        human_value=body.human_value,
+        volunteer_id=g.current_user.id,
+    )
+    return jsonify({"feedback": feedback, "request_id": get_request_id()}), 201
