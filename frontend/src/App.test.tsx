@@ -81,7 +81,7 @@ describe('PawRescue PWA v2.0 Landing & Welcome', () => {
     expect(enButton).toHaveAttribute('aria-pressed', 'false');
     expect(
       screen.getByRole('heading', {
-        name: /বিপন্ন প্রতিটি পথপ্রাণীর পাশে কেউ না কেউ দাঁড়াক/i,
+        name: /বিপন্ন প্রতিটি পথপ্রাণীর পাশে থাকুক কেউ একজন/i,
       }),
     ).toBeInTheDocument();
     expect(

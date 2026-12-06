@@ -14,6 +14,14 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { LeafletMap, type LeafletMapMarker } from '../components/LeafletMap';
+import {
+  ConfidenceBar,
+  EmptyState,
+  PillButton,
+  SeverityChip,
+  SlideToAccept,
+} from '../components/ui';
+import type { SeverityLevel } from '../design/tokens';
 import { useAuth } from '../context/useAuth';
 import {
   acceptReport,
@@ -37,6 +45,16 @@ function formatConfidence(value: number | null | undefined): string {
     return '—';
   }
   return `${Math.round(value * 100)}%`;
+}
+
+function getSeverityLevel(value: number | null | undefined): SeverityLevel {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 'moderate';
+  }
+  if (value >= 0.85) return 'critical';
+  if (value >= 0.65) return 'high';
+  if (value >= 0.35) return 'moderate';
+  return 'low';
 }
 
 export function VolunteerDashboardPage() {
@@ -424,37 +442,53 @@ export function VolunteerDashboardPage() {
   );
 
   return (
-    <div className="report-layout">
-      <section className="card" aria-labelledby="volunteer-heading">
-        <div className="report-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div className="card-icon" aria-hidden="true" style={{ marginBottom: 0 }}>
-              <HeartHandshake size={20} />
+    <div className="mx-auto max-w-5xl space-y-6 pb-8">
+      <section
+        className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+        aria-labelledby="volunteer-heading"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div
+              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFD60A] text-[#0F0F0F] shrink-0"
+              aria-hidden="true"
+            >
+              <HeartHandshake size={22} />
             </div>
             <div>
-              <h1 id="volunteer-heading" style={{ margin: 0 }}>
+              <h1
+                id="volunteer-heading"
+                className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+              >
                 {t('volunteer.title')}
               </h1>
-              <p>{t('volunteer.subtitle')}</p>
+              <p className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3] mt-0.5">
+                {t('volunteer.subtitle')}
+              </p>
             </div>
           </div>
-          <span className="pill-badge">{t('volunteer.signedInRole', { role })}</span>
+          <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#FFD60A]/20 border border-[#FFD60A]/50 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
+            {t('volunteer.signedInRole', { role })}
+          </span>
         </div>
 
-        <div className="notice-box info" role="note">
-          <Info size={20} aria-hidden="true" />
+        <div className="notice-box info mt-4" role="note">
+          <Info size={18} aria-hidden="true" />
           <span>{t('volunteer.aiDisclaimer')}</span>
         </div>
 
         {!isVolunteerOrAbove && (
-          <div className="notice-box" role="region" aria-label={t('volunteer.roleNoticeTitle')}>
+          <div className="notice-box mt-3" role="region" aria-label={t('volunteer.roleNoticeTitle')}>
             <ShieldAlert size={20} aria-hidden="true" />
             <div>
               <strong>{t('volunteer.roleNoticeTitle')}</strong>
               <p>{t('volunteer.roleNoticeBody')}</p>
               {!user && (
-                <div className="cta-row" style={{ marginTop: '0.75rem' }}>
-                  <Link to="/auth" className="btn btn-primary">
+                <div className="mt-3">
+                  <Link
+                    to="/auth"
+                    className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#FFD60A] hover:bg-[#EAC300] text-[#0F0F0F] text-sm font-bold shadow-xs transition-colors"
+                  >
                     {t('volunteer.signInCta')}
                   </Link>
                 </div>
@@ -465,11 +499,19 @@ export function VolunteerDashboardPage() {
       </section>
 
       {!isVolunteerOrAbove ? (
-        <section className="card" aria-labelledby="volunteer-register-heading">
-          <h2 id="volunteer-register-heading">
-            <UserPlus size={18} aria-hidden="true" /> {t('volunteer.registerHeading')}
+        <section
+          className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+          aria-labelledby="volunteer-register-heading"
+        >
+          <h2
+            id="volunteer-register-heading"
+            className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+          >
+            <UserPlus size={20} aria-hidden="true" /> {t('volunteer.registerHeading')}
           </h2>
-          <p style={{ marginBottom: '1rem' }}>{t('volunteer.registerSubtitle')}</p>
+          <p className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3] mt-1 mb-4">
+            {t('volunteer.registerSubtitle')}
+          </p>
 
           {regPending && (
             <div className="notice-box info" role="status">
@@ -546,31 +588,39 @@ export function VolunteerDashboardPage() {
               </div>
             )}
 
-            <button
+            <PillButton
               type="submit"
-              className="btn btn-primary"
+              variant="yellow"
               disabled={isRegistering}
             >
               {isRegistering
                 ? t('volunteer.registerSubmitting')
                 : t('volunteer.registerSubmit')}
-            </button>
+            </PillButton>
           </form>
         </section>
       ) : (
         <>
-          <section className="card" aria-labelledby="nearby-controls-heading">
-            <div className="report-header-row">
-              <h2 id="nearby-controls-heading">{t('volunteer.queueHeading')}</h2>
-              <button
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm space-y-4"
+            aria-labelledby="nearby-controls-heading"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id="nearby-controls-heading"
+                className="text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+              >
+                {t('volunteer.queueHeading')}
+              </h2>
+              <PillButton
                 type="button"
-                className="btn btn-secondary"
+                variant="white"
                 onClick={handleUseMyGps}
                 disabled={isLocating}
               >
                 <MapPin size={16} aria-hidden="true" />
                 {isLocating ? t('report.locating') : t('report.useMyGps')}
-              </button>
+              </PillButton>
             </div>
 
             {gpsError && (
@@ -618,29 +668,39 @@ export function VolunteerDashboardPage() {
               </div>
 
               <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                <button
+                <PillButton
                   type="submit"
-                  className="btn btn-primary"
+                  variant="yellow"
                   disabled={loadingQueue}
                 >
                   <RefreshCw size={16} aria-hidden="true" />
                   {loadingQueue
                     ? t('volunteer.loadingQueue')
                     : t('volunteer.refreshQueue')}
-                </button>
+                </PillButton>
               </div>
             </form>
 
-            <LeafletMap
-              center={parsedCenter}
-              markers={markers}
-              ariaLabel={t('volunteer.mapAriaLabel')}
-              height="320px"
-            />
+            <div className="rounded-[24px] overflow-hidden border border-[#E5E5E5] dark:border-[#2E2E2E]">
+              <LeafletMap
+                center={parsedCenter}
+                markers={markers}
+                ariaLabel={t('volunteer.mapAriaLabel')}
+                height="320px"
+              />
+            </div>
           </section>
 
-          <section className="card" aria-labelledby="nearby-list-heading">
-            <h2 id="nearby-list-heading">{t('volunteer.rankedCasesHeading')}</h2>
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm space-y-4"
+            aria-labelledby="nearby-list-heading"
+          >
+            <h2
+              id="nearby-list-heading"
+              className="text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+            >
+              {t('volunteer.rankedCasesHeading')}
+            </h2>
 
             {actionMessage && (
               <div className="notice-box info" role="status">
@@ -657,33 +717,56 @@ export function VolunteerDashboardPage() {
             )}
 
             {loadingQueue ? (
-              <p role="status">{t('volunteer.loadingQueue')}</p>
+              <p role="status" className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3]">
+                {t('volunteer.loadingQueue')}
+              </p>
             ) : reports.length === 0 ? (
-              <p>{t('volunteer.emptyQueue')}</p>
+              <EmptyState
+                title={t('volunteer.emptyQueue')}
+                description={t('volunteer.subtitle')}
+              />
             ) : (
-              <ul className="checklist" aria-label={t('volunteer.rankedCasesHeading')}>
+              <ul className="space-y-4" aria-label={t('volunteer.rankedCasesHeading')}>
                 {reports.map((report) => {
                   const isPending = report.status === 'Pending';
                   const isAccepting = acceptingId === report.id;
                   return (
-                    <li key={report.id} className="report-list-item">
-                      <div className="report-header-row" style={{ marginBottom: '0.4rem' }}>
-                        <strong>
-                          {t(`report.conditions.${report.condition}`, {
-                            defaultValue: report.condition,
-                          })}
-                          {report.species ? ` — ${report.species}` : ''}
-                        </strong>
-                        <div className="size-badges">
-                          <span className="size-badge">{report.status}</span>
+                    <li
+                      key={report.id}
+                      className="rounded-[24px] bg-[#FAFAFA] dark:bg-[#141414] border border-[#E5E5E5] dark:border-[#2E2E2E] p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityChip severity={getSeverityLevel(report.severity)} />
+                          <strong className="text-base font-bold text-[#0F0F0F] dark:text-white">
+                            {t(`report.conditions.${report.condition}`, {
+                              defaultValue: report.condition,
+                            })}
+                            {report.species ? ` — ${report.species}` : ''}
+                          </strong>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0F0F0F] text-white dark:bg-white dark:text-[#0F0F0F] text-xs font-bold">
+                            {report.status}
+                          </span>
                           {report.is_ai_suggestion && (
-                            <span className="pill-badge">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FFD60A]/25 border border-[#FFD60A]/60 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
                               {t('report.aiBadge')} ·{' '}
                               {formatConfidence(report.ai_confidence)}
                             </span>
                           )}
                         </div>
                       </div>
+
+                      {typeof report.ai_confidence === 'number' && (
+                        <div className="mb-3 max-w-xs">
+                          <ConfidenceBar
+                            value={report.ai_confidence}
+                            label={t('report.aiConfidence')}
+                            badgeText={t('report.aiBadge')}
+                          />
+                        </div>
+                      )}
 
                       {report.description && (
                         <p style={{ marginBottom: '0.5rem' }}>{report.description}</p>
@@ -729,23 +812,27 @@ export function VolunteerDashboardPage() {
                         </p>
                       )}
 
-                      <div className="cta-row" style={{ marginTop: '0.5rem' }}>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          disabled={!isPending || isAccepting}
-                          onClick={() => void handleAcceptRescue(report.id)}
-                        >
-                          {isAccepting
-                            ? t('volunteer.accepting')
-                            : isPending
-                              ? t('volunteer.acceptRescue')
-                              : report.status}
-                        </button>
+                      <div className="flex flex-wrap items-center gap-3 mt-3">
+                        {isPending ? (
+                          <SlideToAccept
+                            label={
+                              isAccepting
+                                ? t('volunteer.accepting')
+                                : t('volunteer.acceptRescue')
+                            }
+                            acceptedLabel={report.status}
+                            disabled={isAccepting}
+                            onAccept={() => handleAcceptRescue(report.id)}
+                          />
+                        ) : (
+                          <PillButton type="button" variant="white" disabled>
+                            {report.status}
+                          </PillButton>
+                        )}
 
-                        <button
+                        <PillButton
                           type="button"
-                          className="btn btn-secondary"
+                          variant="white"
                           aria-expanded={expandedAiId === report.id}
                           onClick={() => handleToggleAiPanel(report)}
                         >
@@ -753,7 +840,7 @@ export function VolunteerDashboardPage() {
                           {expandedAiId === report.id
                             ? t('volunteer.aiOverrideClose')
                             : t('volunteer.aiOverrideToggle')}
-                        </button>
+                        </PillButton>
                       </div>
 
                       {(report.status === 'Accepted' ||
