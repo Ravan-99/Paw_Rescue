@@ -36,6 +36,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
       variant = 'black',
       size = 'md',
       fullWidth = false,
+      type = 'button',
       className,
       children,
       disabled,
@@ -48,6 +49,7 @@ export const PillButton = forwardRef<HTMLButtonElement, PillButtonProps>(
     return (
       <motion.button
         ref={ref}
+        type={type}
         whileHover={prefersReducedMotion || disabled ? undefined : { y: -1 }}
         whileTap={prefersReducedMotion || disabled ? undefined : { scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
