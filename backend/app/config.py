@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = Field(default="authenticated")
 
     gemini_api_key: str = Field(default="")
-    gemini_model: str = Field(default="gemini-3.8-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash")
     gemini_timeout_seconds: float = Field(default=15.0)
     gemini_max_retries: int = Field(default=2)
 
