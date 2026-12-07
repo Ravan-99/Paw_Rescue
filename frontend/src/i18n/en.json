@@ -566,7 +566,9 @@
     "deleteAccountConfirm": "Yes, permanently delete my account",
     "deleteAccountCancel": "Cancel",
     "deletingAccount": "Deleting account...",
-    "deleteAccountFailed": "Could not delete account. Please try again."
+    "deleteAccountFailed": "Could not delete account. Please try again.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "footer": {
     "mission": "PawRescue — Community-powered street animal rescue (CSE-472 Group 7).",

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, ArrowRight, CheckCircle2, KeyRound, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import { PillButton } from '../components/ui';
 import { getRoleHomePath } from '../lib/navigation';
 import { useAuth } from '../context/useAuth';
@@ -47,6 +47,8 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [area, setArea] = useState('');
@@ -490,19 +492,36 @@ export function AuthPage() {
                   </button>
                 )}
               </div>
-              <input
-                id="auth-password"
-                type="password"
-                className="form-input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t('auth.passwordPlaceholder')}
-                autoComplete={
-                  activeMode === 'signin' ? 'current-password' : 'new-password'
-                }
-                minLength={6}
-                required
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="form-input pr-11"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('auth.passwordPlaceholder')}
+                  autoComplete={
+                    activeMode === 'signin' ? 'current-password' : 'new-password'
+                  }
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? t('auth.hidePassword') : t('auth.showPassword')
+                  }
+                  aria-pressed={showPassword}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-full text-[#5C5C5C] hover:text-[#0F0F0F] dark:text-[#A3A3A3] dark:hover:text-white cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff size={17} aria-hidden="true" />
+                  ) : (
+                    <Eye size={17} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
           )}
 
@@ -512,33 +531,71 @@ export function AuthPage() {
                 <label htmlFor="auth-new-password">
                   {t('auth.newPasswordLabel')}
                 </label>
-                <input
-                  id="auth-new-password"
-                  type="password"
-                  className="form-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t('auth.passwordPlaceholder')}
-                  autoComplete="new-password"
-                  minLength={6}
-                  required
-                />
+                <div className="relative">
+                  <input
+                    id="auth-new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="form-input pr-11"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t('auth.passwordPlaceholder')}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword
+                        ? t('auth.hidePassword')
+                        : t('auth.showPassword')
+                    }
+                    aria-pressed={showPassword}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-full text-[#5C5C5C] hover:text-[#0F0F0F] dark:text-[#A3A3A3] dark:hover:text-white cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff size={17} aria-hidden="true" />
+                    ) : (
+                      <Eye size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="form-group">
                 <label htmlFor="auth-confirm-password">
                   {t('auth.confirmPasswordLabel')}
                 </label>
-                <input
-                  id="auth-confirm-password"
-                  type="password"
-                  className="form-input"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder={t('auth.passwordPlaceholder')}
-                  autoComplete="new-password"
-                  minLength={6}
-                  required
-                />
+                <div className="relative">
+                  <input
+                    id="auth-confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    className="form-input pr-11"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t('auth.passwordPlaceholder')}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={
+                      showConfirmPassword
+                        ? t('auth.hidePassword')
+                        : t('auth.showPassword')
+                    }
+                    aria-pressed={showConfirmPassword}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-full text-[#5C5C5C] hover:text-[#0F0F0F] dark:text-[#A3A3A3] dark:hover:text-white cursor-pointer"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff size={17} aria-hidden="true" />
+                    ) : (
+                      <Eye size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
             </>
           )}

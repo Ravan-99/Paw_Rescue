@@ -566,7 +566,9 @@
     "deleteAccountConfirm": "হ্যাঁ, আমার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলুন",
     "deleteAccountCancel": "বাতিল করুন",
     "deletingAccount": "অ্যাকাউন্ট মুছে ফেলা হচ্ছে...",
-    "deleteAccountFailed": "অ্যাকাউন্ট মুছে ফেলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।"
+    "deleteAccountFailed": "অ্যাকাউন্ট মুছে ফেলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    "showPassword": "পাসওয়ার্ড দেখুন",
+    "hidePassword": "পাসওয়ার্ড লুকান"
   },
   "footer": {
     "mission": "PawRescue — কমিউনিটি-চালিত পথপ্রাণী উদ্ধার উদ্যোগ (CSE-472 গ্রুপ ৭)।",
