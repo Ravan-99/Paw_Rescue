@@ -5,6 +5,14 @@ export type UserRole = 'public_user' | 'volunteer' | 'organization' | 'admin';
 
 export interface AuthResult {
   error: string | null;
+  accessToken?: string | null;
+}
+
+export interface SignUpExtraData {
+  phone?: string;
+  area?: string;
+  organization_name?: string;
+  proof_note?: string;
 }
 
 export interface AuthContextValue {
@@ -21,6 +29,7 @@ export interface AuthContextValue {
     password: string,
     fullName: string,
     role: Exclude<UserRole, 'admin'>,
+    extra?: SignUpExtraData,
   ) => Promise<AuthResult>;
   signOut: () => Promise<AuthResult>;
   resetPasswordForEmail: (email: string) => Promise<AuthResult>;

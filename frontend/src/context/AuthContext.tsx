@@ -1,7 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { AuthContext, type AuthResult, type UserRole } from './auth-context';
+import { registerVolunteer } from '../lib/api';
+import {
+  AuthContext,
+  type AuthResult,
+  type SignUpExtraData,
+  type UserRole,
+} from './auth-context';
 
 function extractRole(user: User | null): UserRole {
   // Never trust user-editable user_metadata for authorization roles; only read app_metadata.
@@ -22,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const syncedVolunteerIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -63,6 +70,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Ensure pending volunteer/organization signup metadata is registered in profiles even if email confirmation delayed the first session
+  useEffect(() => {
+    if (!user || !session?.access_token) return;
+    const roleFromApp = extractRole(user);
+    if (roleFromApp !== 'public_user') return;
+    const requestedRole = user.user_metadata?.role;
+    if (requestedRole !== 'volunteer' && requestedRole !== 'organization') return;
+    if (syncedVolunteerIdRef.current === user.id) return;
+
+    syncedVolunteerIdRef.current = user.id;
+    void registerVolunteer(session.access_token, {
+      role: requestedRole,
+      full_name:
+        (user.user_metadata?.full_name as string | undefined) ||
+        user.email?.split('@')[0] ||
+        'Volunteer',
+      phone: (user.user_metadata?.phone as string | undefined) || undefined,
+      area: (user.user_metadata?.area as string | undefined) || undefined,
+      organization_name:
+        (user.user_metadata?.organization_name as string | undefined) ||
+        undefined,
+      proof_note:
+        (user.user_metadata?.proof_note as string | undefined) || undefined,
+    }).catch(() => {
+      syncedVolunteerIdRef.current = null;
+    });
+  }, [user, session?.access_token]);
+
   const value = useMemo(() => {
     const role = extractRole(user);
     const isVolunteerOrAbove =
@@ -90,6 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string,
       fullName: string,
       selectedRole: Exclude<UserRole, 'admin'>,
+      extra?: SignUpExtraData,
     ): Promise<AuthResult> => {
       if (!supabase) {
         return {
@@ -97,17 +133,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
         };
       }
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
             full_name: fullName,
             role: selectedRole,
+            ...(extra?.phone ? { phone: extra.phone } : {}),
+            ...(extra?.area ? { area: extra.area } : {}),
+            ...(extra?.organization_name
+              ? { organization_name: extra.organization_name }
+              : {}),
+            ...(extra?.proof_note ? { proof_note: extra.proof_note } : {}),
           },
         },
       });
-      return { error: error ? error.message : null };
+      return {
+        error: error ? error.message : null,
+        accessToken: data.session?.access_token ?? null,
+      };
     };
 
     const signOut = async (): Promise<AuthResult> => {

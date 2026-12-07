@@ -451,7 +451,7 @@ def get_report_detail(report_id: str) -> tuple[Response, int]:
 
 
 @reports_bp.post("/api/reports/<report_id>/accept")
-@require_role("volunteer", "organization", "admin")
+@require_role("volunteer", "organization")
 def accept_report(report_id: str) -> tuple[Response, int]:
     """Atomically accept a Pending rescue report as a verified rescuer."""
     supabase = get_supabase_client()
@@ -471,7 +471,7 @@ def accept_report(report_id: str) -> tuple[Response, int]:
 
 
 @reports_bp.patch("/api/reports/<report_id>/status")
-@require_role("volunteer", "organization", "admin")
+@require_role("volunteer", "organization")
 def update_report_status(report_id: str) -> tuple[Response, int]:
     """Update a report's lifecycle status as a verified rescuer."""
     payload = request.get_json(silent=True)
@@ -499,7 +499,7 @@ def update_report_status(report_id: str) -> tuple[Response, int]:
 
 
 @reports_bp.post("/api/reports/<report_id>/ai-feedback")
-@require_role("volunteer", "organization", "admin")
+@require_role("volunteer", "organization")
 def submit_ai_feedback(report_id: str) -> tuple[Response, int]:
     """Record volunteer confirmation or override of an AI triage suggestion."""
     payload = request.get_json(silent=True)

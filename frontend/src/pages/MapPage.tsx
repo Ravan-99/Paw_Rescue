@@ -98,7 +98,8 @@ function demoFallbackReports(filter: StatusFilter): PublicReportSummary[] {
 export function MapPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { isVolunteerOrAbove } = useAuth();
+  const { isVolunteerOrAbove, role } = useAuth();
+  const isRescuer = role === 'volunteer' || role === 'organization';
   const prefersReducedMotion = useReducedMotion();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
@@ -566,7 +567,7 @@ export function MapPage() {
                 )
               }
             >
-              {isVolunteerOrAbove ? t('map.startRescue') : t('map.trackCase')}
+              {isRescuer ? t('map.startRescue') : t('map.trackCase')}
             </PillButton>
 
             {/* Footer Timeline + Triply-style bottom privacy note */}

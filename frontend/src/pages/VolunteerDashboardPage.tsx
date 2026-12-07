@@ -927,6 +927,17 @@ export function VolunteerDashboardPage() {
                         </div>
                       )}
 
+                      {report.image_urls && report.image_urls.length > 0 && (
+                        <div className="mb-3 overflow-hidden rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] max-w-sm">
+                          <img
+                            src={report.image_urls[0]}
+                            alt={report.species || t('report.aiUnknown')}
+                            className="w-full h-44 object-cover"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
+
                       {report.description && (
                         <p style={{ marginBottom: '0.5rem' }}>{report.description}</p>
                       )}

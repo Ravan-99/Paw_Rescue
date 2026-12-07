@@ -25,7 +25,7 @@ from app.schemas.ai_brief import (
 logger = logging.getLogger(__name__)
 
 _MAX_CACHE_ENTRIES = 256
-_MAX_IMAGE_DIMENSION = 1024
+_MAX_IMAGE_DIMENSION = 768
 _DEFAULT_CONDITION_URGENCY: dict[str, float] = {
     "injured": 0.75,
     "sick": 0.6,
@@ -129,7 +129,7 @@ def _compress_image_for_gemini(image_bytes: bytes) -> tuple[bytes, str]:
             rgb = img.convert("RGB")
             rgb.thumbnail((_MAX_IMAGE_DIMENSION, _MAX_IMAGE_DIMENSION))
             buf = io.BytesIO()
-            rgb.save(buf, format="JPEG", quality=85, optimize=True)
+            rgb.save(buf, format="JPEG", quality=80, optimize=True)
             return buf.getvalue(), "image/jpeg"
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         return image_bytes, "image/jpeg"
@@ -347,6 +347,8 @@ class AITriageService:
             system_instruction=_SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
             response_schema=_GeminiBriefPayload,
+            temperature=0.1,
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
             http_options=types.HttpOptions(timeout=max(1000, int(timeout_seconds * 1000))),
         )
         contents: list[Any] = [

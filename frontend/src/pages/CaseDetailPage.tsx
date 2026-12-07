@@ -43,7 +43,8 @@ function getSeverityLevel(value: number | null | undefined): SeverityLevel {
 export function CaseDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation();
-  const { session } = useAuth();
+  const { session, role } = useAuth();
+  const isRescuer = role === 'volunteer' || role === 'organization';
   const theme = useUiStore((s) => s.theme);
   const isBangla = i18n.language.startsWith('bn');
 
@@ -266,6 +267,27 @@ export function CaseDetailPage() {
               </p>
             )}
 
+            {report.image_urls && report.image_urls.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {report.image_urls.map((imgUrl, idx) => (
+                  <a
+                    key={`${imgUrl}-${idx}`}
+                    href={imgUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block overflow-hidden rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E] bg-[#F7F7F7] dark:bg-[#141414]"
+                  >
+                    <img
+                      src={imgUrl}
+                      alt={`${report.species ?? 'Animal'} ${idx + 1}`}
+                      className="w-full h-52 object-cover hover:scale-[1.02] transition-transform"
+                      loading="lazy"
+                    />
+                  </a>
+                ))}
+              </div>
+            )}
+
             {actionErr && (
               <div className="notice-box error" role="alert">
                 <AlertCircle size={18} aria-hidden="true" />
@@ -280,7 +302,7 @@ export function CaseDetailPage() {
               </div>
             )}
 
-            {report.status === 'Pending' && (
+            {isRescuer && report.status === 'Pending' && (
               <div className="pt-2">
                 <SlideToAccept
                   label={t('caseDetail.slideToAccept')}
@@ -385,8 +407,9 @@ export function CaseDetailPage() {
             </div>
           </section>
 
-          {/* Status Progression */}
-          {(report.status === 'Accepted' || report.status === 'In Progress') && (
+          {/* Status Progression (rescuer only, never admin) */}
+          {isRescuer &&
+            (report.status === 'Accepted' || report.status === 'In Progress') && (
             <section className="rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 space-y-4">
               <h2 className="text-base font-extrabold text-[#0F0F0F] dark:text-white">
                 {t('caseDetail.statusHeading')}

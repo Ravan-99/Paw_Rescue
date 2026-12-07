@@ -121,21 +121,31 @@ export function AuthPage() {
         setJustAuthenticated(true);
       }
     } else {
-      const { error } = await signUp(
+      const { error, accessToken } = await signUp(
         email.trim(),
         password,
         fullName.trim(),
         selectedRole,
+        {
+          phone: phone.trim() || undefined,
+          area: area.trim() || undefined,
+          organization_name:
+            selectedRole === 'organization'
+              ? orgName.trim() || undefined
+              : undefined,
+          proof_note: proofNote.trim() || undefined,
+        },
       );
       if (error) {
         setErrorMsg(error);
       } else {
+        const token = accessToken ?? session?.access_token;
         if (
           (selectedRole === 'volunteer' || selectedRole === 'organization') &&
-          session?.access_token
+          token
         ) {
           try {
-            await registerVolunteer(session.access_token, {
+            await registerVolunteer(token, {
               role: selectedRole,
               full_name: fullName.trim(),
               phone: phone.trim() || undefined,
@@ -148,7 +158,7 @@ export function AuthPage() {
               language: i18n.language.startsWith('bn') ? 'bn' : 'en',
             });
           } catch {
-            // Volunteer profile can still be completed on /volunteer/pending
+            // Volunteer profile will be synced automatically upon sign-in
           }
         }
         setSuccessMsg(t('auth.authSuccessSignUp'));

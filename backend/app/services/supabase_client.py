@@ -599,7 +599,7 @@ class SupabaseClient:
 
         row = rows[0]
         raw_images = row.get("report_images")
-        image_urls = (
+        raw_paths = (
             [
                 str(img["storage_path"])
                 for img in raw_images
@@ -608,6 +608,7 @@ class SupabaseClient:
             if isinstance(raw_images, list)
             else (row.get("image_urls") or [])
         )
+        image_urls = [self._sign_storage_url(str(p)) for p in raw_paths]
         exact = _parse_exact_geo_point(row.get("location"))
         coarse = _parse_exact_geo_point(row.get("coarse_location"))
         if coarse is None and exact is not None:
@@ -713,7 +714,73 @@ class SupabaseClient:
                     "duplicate_candidates": item.get("duplicate_candidates") or [],
                 }
             )
+
+        if results:
+            images_map = self._fetch_report_images_map([r["id"] for r in results])
+            for r in results:
+                raw_paths = images_map.get(r["id"]) or r.get("image_urls") or []
+                r["image_urls"] = [self._sign_storage_url(str(p)) for p in raw_paths]
         return results
+
+    def _sign_storage_url(self, storage_path: str) -> str:
+        """Return a short-lived signed Storage URL for report-images."""
+        cleaned = storage_path.strip().lstrip("/")
+        if not cleaned:
+            return ""
+        if cleaned.startswith(("http://", "https://")):
+            return cleaned
+        url, key = self._require_configured()
+        try:
+            resp = httpx.post(
+                f"{url}/storage/v1/object/sign/report-images/{cleaned}",
+                headers=self._headers(key),
+                json={"expiresIn": 3600},
+                timeout=self._timeout,
+            )
+            if resp.status_code < 400:
+                signed_path = resp.json().get("signedURL") or resp.json().get("signedUrl")
+                if isinstance(signed_path, str) and signed_path:
+                    if signed_path.startswith(("http://", "https://")):
+                        return signed_path
+                    if signed_path.startswith("/storage/v1"):
+                        return f"{url}{signed_path}"
+                    return f"{url}/storage/v1{signed_path}"
+        except httpx.HTTPError:
+            pass
+        return cleaned
+
+    def _fetch_report_images_map(self, report_ids: list[str]) -> dict[str, list[str]]:
+        """Batch-fetch storage_path entries from report_images for a list of report IDs."""
+        if not report_ids:
+            return {}
+        url, key = self._require_configured()
+        ids_filter = ",".join(report_ids)
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/report_images",
+                headers=self._headers(key),
+                params={
+                    "report_id": f"in.({ids_filter})",
+                    "select": "report_id,storage_path",
+                },
+                timeout=self._timeout,
+            )
+            if resp.status_code >= 400:
+                return {}
+            rows = resp.json()
+        except httpx.HTTPError:
+            return {}
+
+        mapping: dict[str, list[str]] = {}
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                rid = str(row.get("report_id") or "")
+                spath = str(row.get("storage_path") or "")
+                if rid and spath:
+                    mapping.setdefault(rid, []).append(spath)
+        return mapping
 
     def accept_report(self, *, report_id: str, volunteer_id: str) -> dict[str, Any]:
         """Atomically accept a Pending report via accept_report_atomic RPC."""
@@ -1294,6 +1361,18 @@ class SupabaseClient:
         row = data[0] if isinstance(data, list) and data else data
         if not isinstance(row, dict) or "id" not in row:
             raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
+
+        # Sync app_metadata.role in Supabase Auth so JWT reflects approval on refresh
+        target_role = str(row.get("role") or "volunteer") if is_verified else "public_user"
+        try:
+            httpx.put(
+                f"{url}/auth/v1/admin/users/{profile_id}",
+                headers=self._headers(key),
+                json={"app_metadata": {"role": target_role}},
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("Failed to sync auth app_metadata for %s: %s", profile_id, exc)
         return row
 
     def is_user_verified_rescuer(self, user_id: str) -> bool:
