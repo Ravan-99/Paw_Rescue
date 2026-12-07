@@ -30,6 +30,12 @@ export interface AITriageSuggestion {
   condition?: ConditionType | null;
   condition_confidence?: number | null;
   severity?: number | null;
+  condition_summary_en?: string | null;
+  condition_summary_bn?: string | null;
+  equipment_needed?: string[];
+  distress_signs?: string[];
+  mobility?: string | null;
+  species_mismatch_warning?: string | null;
   duplicate_candidates?: DuplicateCandidate[];
 }
 
@@ -41,15 +47,23 @@ export interface PublicReportSummary {
   severity?: number | null;
   ai_confidence?: number | null;
   is_ai_suggestion?: boolean;
+  condition_summary_en?: string | null;
+  condition_summary_bn?: string | null;
+  equipment_needed?: string[];
+  distress_signs?: string[];
+  mobility?: string | null;
   coarse_location: GeoPoint;
   address_label?: string | null;
   status: string;
   image_urls?: string[];
+  escalated_at?: string | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface CreateReportRequest {
   description?: string;
+  species?: string;
   condition: ConditionType;
   location: GeoPoint;
   address_label?: string;
@@ -94,16 +108,27 @@ export interface VolunteerRegisterRequest {
   full_name: string;
   phone?: string;
   organization_name?: string;
+  area?: string;
+  proof_note?: string;
   language?: 'en' | 'bn';
 }
 
+export interface VolunteerProfile {
+  id: string;
+  role: string;
+  full_name: string;
+  phone?: string | null;
+  organization_name?: string | null;
+  area?: string | null;
+  proof_note?: string | null;
+  is_verified?: boolean;
+  is_on_duty?: boolean;
+  share_location?: boolean;
+  created_at?: string;
+}
+
 export interface VolunteerRegisterResponse {
-  profile?: {
-    id: string;
-    role: string;
-    full_name: string;
-    is_verified?: boolean;
-  };
+  profile?: VolunteerProfile;
   message?: string;
   request_id?: string;
 }
@@ -524,4 +549,147 @@ export async function searchGeocode(
   }
 
   return (await response.json()) as GeocodeSearchResponse;
+}
+
+export interface ReportDetailResponse {
+  report: VolunteerReportDetail | PublicReportSummary;
+  request_id?: string;
+}
+
+export async function fetchReportById(
+  reportId: string,
+  accessToken?: string | null,
+  apiBaseUrl?: string,
+): Promise<VolunteerReportDetail | PublicReportSummary> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}`,
+    {
+      method: 'GET',
+      headers: buildAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const data = (await response.json()) as
+    | ReportDetailResponse
+    | (VolunteerReportDetail | PublicReportSummary);
+  if ('report' in data && data.report) {
+    return data.report;
+  }
+  return data as VolunteerReportDetail | PublicReportSummary;
+}
+
+export async function fetchMyReports(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<PublicReportsResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/my-reports`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as PublicReportsResponse;
+}
+
+export async function fetchMyCases(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<NearbyReportsResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/my-cases`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as NearbyReportsResponse;
+}
+
+export interface VolunteerAvailabilityRequest {
+  is_on_duty?: boolean;
+  share_location?: boolean;
+  lat?: number;
+  lng?: number;
+}
+
+export async function updateVolunteerAvailability(
+  accessToken: string | null | undefined,
+  payload: VolunteerAvailabilityRequest,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/volunteers/availability`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildAuthHeaders(accessToken),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as { profile?: VolunteerProfile; request_id?: string };
+}
+
+export interface AdminVolunteersResponse {
+  items: VolunteerProfile[];
+  request_id?: string;
+}
+
+export async function fetchAdminVolunteers(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<AdminVolunteersResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/admin/volunteers`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as AdminVolunteersResponse;
+}
+
+export async function verifyVolunteer(
+  accessToken: string | null | undefined,
+  profileId: string,
+  isVerified: boolean,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/admin/volunteers/${encodeURIComponent(profileId)}/verify`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify({ is_verified: isVerified }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as { profile?: VolunteerProfile; request_id?: string };
 }

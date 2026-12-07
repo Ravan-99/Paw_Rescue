@@ -33,6 +33,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         APP_ENV=settings.app_env,
         DEBUG=settings.debug,
         TESTING=settings.testing,
+        MAX_CONTENT_LENGTH=2 * 1024 * 1024,
         RATELIMIT_ENABLED=settings.rate_limit_enabled,
         RATELIMIT_DEFAULT=settings.rate_limit_default,
         SUPABASE_URL=settings.supabase_url,
@@ -41,6 +42,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         SUPABASE_JWT_SECRET=settings.supabase_jwt_secret,
         SUPABASE_JWKS_URL=settings.resolved_jwks_url,
         SUPABASE_JWT_AUDIENCE=settings.supabase_jwt_audience,
+        GEMINI_API_KEY=settings.gemini_api_key,
+        GEMINI_MODEL=settings.gemini_model,
+        GEMINI_TIMEOUT_SECONDS=settings.gemini_timeout_seconds,
+        GEMINI_MAX_RETRIES=settings.gemini_max_retries,
+        DUPLICATE_RADIUS_METERS=settings.duplicate_radius_meters,
+        DUPLICATE_WINDOW_HOURS=settings.duplicate_window_hours,
+        ALERT_RADIUS_KM=settings.alert_radius_km,
+        ESCALATION_TIMEOUT_MINUTES=settings.escalation_timeout_minutes,
+        ESCALATION_RADIUS_KM=settings.escalation_radius_km,
         AI_ENABLED=settings.ai_enabled,
         AI_LOADED=False,
         LOG_LEVEL=settings.log_level,
@@ -93,7 +103,7 @@ def _register_error_handlers(app: Flask) -> None:
             code="VALIDATION_ERROR",
             message="Request validation failed",
             status_code=400,
-            details={"errors": exc.errors()},
+            details={"errors": exc.errors(include_context=False)},
         )
 
     @app.errorhandler(HTTPException)

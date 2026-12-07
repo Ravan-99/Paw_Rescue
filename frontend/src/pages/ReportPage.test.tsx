@@ -351,6 +351,14 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
     });
     pinLocationViaGps(23.8103, 90.4125);
 
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /submit rescue report/i }),
+      ).toBeInTheDocument();
+    });
+
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
     );
@@ -373,6 +381,14 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
     renderReportPage();
 
     pinLocationViaGps(23.8103, 90.4125);
+
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /save to offline queue/i }),
+      ).toBeInTheDocument();
+    });
 
     fireEvent.click(
       screen.getByRole('button', { name: /save to offline queue/i }),
@@ -416,17 +432,28 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
       expect(screen.getByText(/synced 1 queued report\(s\)/i)).toBeInTheDocument();
     });
     expect(
-      screen.getByText(/ai triage is currently unavailable/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/ai triage is currently unavailable/i).length,
+    ).toBeGreaterThan(0);
   });
 
   it('stops before createReport and retains photo when storagePath upload returns empty', async () => {
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: vi.fn(() => 'blob:mock-preview'),
-      revokeObjectURL: vi.fn(),
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-preview'),
     });
-    const fetchMock = vi.fn();
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          is_ai_suggestion: true,
+          model_status: 'degraded_manual_triage',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     renderReportPage();
@@ -443,6 +470,14 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
 
     pinLocationViaGps(23.8103, 90.4125);
 
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /submit rescue report/i }),
+      ).toBeInTheDocument();
+    });
+
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
     );
@@ -451,15 +486,20 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
       expect(screen.getByText(/could not upload the photo/i)).toBeInTheDocument();
     });
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/api/reports')),
+    ).toBe(false);
     expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
   });
 
   it('falls back to degraded_manual_triage and still submits createReport when triage throws TypeError', async () => {
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: vi.fn(() => 'blob:mock-preview'),
-      revokeObjectURL: vi.fn(),
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-preview'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
     });
 
     vi.spyOn(api, 'uploadReportImage').mockResolvedValueOnce('user-1/cat.jpg');
@@ -500,6 +540,14 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
 
     pinLocationViaGps(23.8103, 90.4125);
 
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /submit rescue report/i }),
+      ).toBeInTheDocument();
+    });
+
     fireEvent.click(
       screen.getByRole('button', { name: /submit rescue report/i }),
     );
@@ -511,8 +559,8 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
     });
 
     expect(
-      screen.getByText(/ai triage is currently unavailable/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/ai triage is currently unavailable/i).length,
+    ).toBeGreaterThan(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -528,6 +576,14 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
     renderReportPage();
 
     pinLocationViaGps(23.8103, 90.4125);
+
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /save to offline queue/i }),
+      ).toBeInTheDocument();
+    });
 
     fireEvent.click(
       screen.getByRole('button', { name: /save to offline queue/i }),
@@ -567,5 +623,55 @@ function pinLocationViaGps(lat = 23.8103, lng = 90.4125) {
     expect(screen.getByLabelText(/landmark \/ address/i)).toHaveValue(
       'Dhanmondi 27, Dhaka, Bangladesh',
     );
+  });
+
+  it('shows AI Rescue Brief and species mismatch warning without overwriting reporter choice in step 4', async () => {
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:mock-preview'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(api, 'runAiTriage').mockResolvedValueOnce({
+      is_ai_suggestion: true,
+      model_status: 'ok',
+      animal_detected: true,
+      species: 'Dog',
+      species_confidence: 0.91,
+      condition: 'injured',
+      condition_confidence: 0.87,
+      severity: 0.8,
+      condition_summary_en: 'Limping street dog with paw wound.',
+      equipment_needed: ['Leash', 'Carrier'],
+    });
+
+    renderReportPage();
+
+    const fileInput = screen.getByLabelText(/animal photo/i) as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: {
+        files: [new File([new Uint8Array(512)], 'animal.jpg', { type: 'image/jpeg' })],
+      },
+    });
+    await waitFor(() => {
+      expect(screen.getByAltText(/preview of uploaded animal photo/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/animal species/i), {
+      target: { value: 'Cat' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /review with ai/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/limping street dog with paw wound/i),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/ai noticed dog, while you selected cat/i)).toBeInTheDocument();
+    expect(screen.getByText('Leash')).toBeInTheDocument();
+    expect(screen.getByLabelText(/animal species/i)).toHaveValue('Cat');
   });
 });

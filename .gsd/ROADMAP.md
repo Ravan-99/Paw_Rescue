@@ -105,3 +105,17 @@ updated: 2026-12-05T18:45:00+06:00
 | 4. Map & Volunteer Dispatch | ✅ Complete | 3/3 | `v0.4.0` |
 | 5. Realtime, HITL & QA | ✅ Complete | 3/3 | `v0.5.0` |
 | 6. Eval & Deployment | ✅ Complete | 3/3 | `v1.0.0` |
+
+---
+
+### Milestone v2.0: Award-Quality Yellow/Black Frontend Redesign
+**Status:** 🔄 Executing
+**Objective:** Rebuild the PawRescue frontend to match the Triply-inspired yellow/black (`#FFD60A` / `#0F0F0F`) mobile-first design system with Tailwind CSS, Framer Motion, TanStack Query, Zustand, and full Ralph Loop visual verification.
+
+**Tasks:**
+- [x] Task 2.0.1: Design Tokens (`src/design/tokens.ts`), Tailwind v4 theme, and Signature Component Library + `/design` showcase route
+- [x] Task 2.0.2: Landing Page & Mobile Welcome/Onboarding screen (EN/BN, Light/Dark, 375/768/1440px)
+- [ ] Task 2.0.3: Citizen Report Wizard (4-step camera-first flow, voice waveform, AI review, confetti) + Tracking & My Reports
+- [ ] Task 2.0.4: Volunteer Home (CaseCard stack + SlideToAccept), Dark Live Map (yellow route + bottom sheet), & Case Detail Drawer (AI override + duplicate merge)
+- [ ] Task 2.0.5: Auth (split desktop / mobile) & Admin Verification Table + Flagged/Duplicate Review
+- [ ] Task 2.0.6: PWA/Offline polish, Settings, 404/ErrorBoundary, Lighthouse >= 85 / A11y >= 95, Playwright E2E, & README attributions

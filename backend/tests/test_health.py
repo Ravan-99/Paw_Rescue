@@ -6,7 +6,7 @@ from app import create_app
 
 
 def test_health_returns_ok_and_request_id() -> None:
-    app = create_app({"TESTING": True, "RATELIMIT_ENABLED": False})
+    app = create_app({"TESTING": True, "RATELIMIT_ENABLED": False, "GEMINI_API_KEY": ""})
     client = app.test_client()
 
     resp = client.get("/api/health")
@@ -16,8 +16,23 @@ def test_health_returns_ok_and_request_id() -> None:
     parsed_uuid = uuid.UUID(resp.headers["X-Request-ID"])
     data = resp.get_json()
     assert data["status"] == "ok"
-    assert data["ai_loaded"] is False
+    assert data["ai_provider"] == "gemini"
+    assert data["ai_configured"] is False
     assert data["request_id"] == str(parsed_uuid)
+
+
+def test_health_reports_ai_configured_when_gemini_key_present() -> None:
+    app = create_app(
+        {"TESTING": True, "RATELIMIT_ENABLED": False, "GEMINI_API_KEY": "test-key-present"}
+    )
+    client = app.test_client()
+
+    resp = client.get("/api/health")
+
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ai_provider"] == "gemini"
+    assert data["ai_configured"] is True
 
 
 def test_health_echoes_incoming_request_id() -> None:

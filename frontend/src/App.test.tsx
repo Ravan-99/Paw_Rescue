@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, beforeEach } from 'vitest';
 import i18n from './i18n';
 import { App } from './App';
+import { WELCOME_SEEN_STORAGE_KEY } from './lib/navigation';
 
 function renderApp(initialEntries: string[] = ['/']) {
   return render(
@@ -12,18 +13,33 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('PawRescue PWA shell', () => {
+describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
   beforeEach(async () => {
     window.localStorage?.clear?.();
     await i18n.changeLanguage('en');
   });
 
-  it('renders the hero section and primary CTAs in English by default', () => {
-    renderApp();
+  it('renders WelcomePage on first launch when pawrescue_seen_welcome is unset', async () => {
+    renderApp(['/']);
 
     expect(
-      screen.getByRole('heading', {
-        name: /fast, compassionate rescue for street animals in need/i,
+      await screen.findByRole('heading', {
+        name: /see it\. report it\. save a life\./i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /continue as citizen/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders HomePage for returning users with primary CTAs in English by default', async () => {
+    window.localStorage.setItem(WELCOME_SEEN_STORAGE_KEY, '1');
+    renderApp(['/']);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /every street animal deserves someone who shows up/i,
       }),
     ).toBeInTheDocument();
 
@@ -31,36 +47,46 @@ describe('PawRescue PWA shell', () => {
       screen.getByRole('link', { name: /report an animal/i }),
     ).toHaveAttribute('href', '/report');
     expect(
-      screen.getByRole('link', { name: /view live map/i }),
+      screen.getByRole('link', { name: /see the live map/i }),
     ).toHaveAttribute('href', '/map');
   });
 
-  it('provides accessible primary navigation links and skip link', () => {
-    renderApp();
+  it('provides accessible role-based citizen navigation links without /design', async () => {
+    renderApp(['/home']);
 
     expect(
-      screen.getByRole('link', { name: /skip to main content/i }),
+      await screen.findByRole('link', { name: /skip to main content/i }),
     ).toHaveAttribute('href', '#main-content');
 
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
-    expect(
-      within(nav).getByRole('link', { name: /report animal/i }),
-    ).toHaveAttribute('href', '/report');
+    expect(within(nav).getByRole('link', { name: /^home$/i })).toHaveAttribute(
+      'href',
+      '/home',
+    );
     expect(
       within(nav).getByRole('link', { name: /live map/i }),
     ).toHaveAttribute('href', '/map');
     expect(
-      within(nav).getByRole('link', { name: /volunteer dashboard/i }),
-    ).toHaveAttribute('href', '/volunteer');
-    expect(
-      within(nav).getByRole('link', { name: /sign in/i }),
-    ).toHaveAttribute('href', '/auth');
+      within(nav).getByRole('link', { name: /my reports/i }),
+    ).toHaveAttribute('href', '/my-reports');
+    expect(within(nav).queryByRole('link', { name: /design/i })).toBeNull();
   });
 
-  it('toggles language between EN and বাংলা', () => {
-    renderApp();
+  it('renders the full-bleed mobile Welcome screen at /welcome', async () => {
+    renderApp(['/welcome']);
 
-    const enButton = screen.getByRole('button', {
+    expect(
+      await screen.findByRole('heading', {
+        name: /see it\. report it\. save a life\./i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
+  });
+
+  it('toggles language between EN and বাংলা', async () => {
+    renderApp(['/home']);
+
+    const enButton = await screen.findByRole('button', {
       name: /switch language to english/i,
     });
     const bnButton = screen.getByRole('button', {
@@ -72,15 +98,13 @@ describe('PawRescue PWA shell', () => {
 
     fireEvent.click(bnButton);
 
-    expect(bnButton).toHaveAttribute('aria-pressed', 'true');
-    expect(enButton).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => {
+      expect(bnButton).toHaveAttribute('aria-pressed', 'true');
+    });
     expect(
       screen.getByRole('heading', {
-        name: /বিপন্ন পথপ্রাণীর জন্য দ্রুত ও সহানুভূতিশীল উদ্ধার সেবা/i,
+        name: /বিপন্ন প্রতিটি পথপ্রাণীর পাশে থাকুক কেউ একজন/i,
       }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('navigation', { name: /প্রধান নেভিগেশন/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(enButton);
@@ -88,20 +112,17 @@ describe('PawRescue PWA shell', () => {
     expect(enButton).toHaveAttribute('aria-pressed', 'true');
     expect(
       screen.getByRole('heading', {
-        name: /fast, compassionate rescue for street animals in need/i,
+        name: /every street animal deserves someone who shows up/i,
       }),
     ).toBeInTheDocument();
   });
 
-  it('renders AuthPage gracefully without Supabase env vars', () => {
+  it('renders AuthPage with Sign In and Sign Up role fields', async () => {
     renderApp(['/auth']);
 
     expect(
-      screen.getByRole('heading', { name: /sign in to pawrescue/i }),
+      await screen.findByRole('heading', { name: /sign in to pawrescue/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /supabase environment variables/i,
-    );
 
     fireEvent.click(
       screen.getByRole('button', { name: /need an account\? sign up/i }),
