@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False)
     testing: bool = Field(default=False)
 
-    cors_origins: str = Field(default="*")
+    cors_origins: str = Field(default="http://localhost:5173,http://127.0.0.1:5173")
     rate_limit_default: str = Field(default="200 per minute")
     rate_limit_enabled: bool = Field(default=True)
 
@@ -27,6 +27,17 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = Field(default="")
     supabase_jwks_url: str = Field(default="")
     supabase_jwt_audience: str = Field(default="authenticated")
+
+    gemini_api_key: str = Field(default="")
+    gemini_model: str = Field(default="gemini-3.8-flash")
+    gemini_timeout_seconds: float = Field(default=15.0)
+    gemini_max_retries: int = Field(default=2)
+
+    duplicate_radius_meters: float = Field(default=150.0)
+    duplicate_window_hours: int = Field(default=6)
+    alert_radius_km: float = Field(default=5.0)
+    escalation_timeout_minutes: int = Field(default=10)
+    escalation_radius_km: float = Field(default=15.0)
 
     ai_enabled: bool = Field(default=False)
     log_level: str = Field(default="INFO")

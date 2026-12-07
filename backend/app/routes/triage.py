@@ -1,11 +1,11 @@
 """AI triage endpoint for uploaded animal images."""
 
-from flask import Blueprint, Response, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 
 from app.auth import require_auth
-from app.errors import APIError
+from app.errors import APIError, get_request_id
 from app.schemas.common import GeoPoint
-from app.schemas.reports import AITriageSuggestion, DuplicateCandidate
+from app.schemas.reports import DuplicateCandidate
 from app.services.ai_triage import get_ai_triage_service
 from app.services.image_validation import validate_image_bytes
 from app.services.supabase_client import get_supabase_client
@@ -40,7 +40,7 @@ def _parse_optional_coordinates() -> tuple[float | None, float | None]:
 @triage_bp.post("/api/triage")
 @require_auth
 def run_triage() -> tuple[Response, int]:
-    """Validate an uploaded image and return an advisory AITriageSuggestion."""
+    """Validate an uploaded image and return an advisory AIRescueBrief."""
     uploaded = request.files.get("image")
     if uploaded is None:
         raise APIError("VALIDATION_ERROR", "Missing 'image' file in multipart form data", 400)
@@ -67,28 +67,41 @@ def run_triage() -> tuple[Response, int]:
         )
 
     lat, lng = _parse_optional_coordinates()
+    species = (request.form.get("species") or "").strip() or None
+    condition = (request.form.get("condition") or "").strip() or None
+    description = (request.form.get("description") or "").strip() or None
 
-    raw_result = get_ai_triage_service().analyze_image(image_bytes)
-    embedding = raw_result.get("embedding")
+    brief = get_ai_triage_service().analyze_image(
+        image_bytes,
+        species=species,
+        condition=condition,
+        description=description,
+    )
+
+    dup_species = species
+    if not dup_species and brief.animal_detected:
+        vis = (brief.species_visible or "").strip()
+        if vis and vis.lower() not in {"unclear", "none", "unknown"}:
+            dup_species = vis
 
     candidates: list[DuplicateCandidate] = []
-    if embedding and lat is not None and lng is not None:
-        raw_candidates = get_supabase_client().find_duplicate_candidates(
-            embedding=embedding,
+    if lat is not None and lng is not None and dup_species:
+        raw_candidates = get_supabase_client().find_duplicate_candidates_v2(
             lat=lat,
             lng=lng,
+            species=dup_species,
+            radius_meters=float(current_app.config.get("DUPLICATE_RADIUS_METERS", 150.0)),
+            window_hours=int(current_app.config.get("DUPLICATE_WINDOW_HOURS", 6)),
         )
         candidates = [DuplicateCandidate.model_validate(item) for item in raw_candidates]
 
-    suggestion = AITriageSuggestion(
-        is_ai_suggestion=True,
-        model_status=raw_result.get("model_status", "degraded_manual_triage"),
-        animal_detected=raw_result.get("animal_detected"),
-        species=raw_result.get("species"),
-        species_confidence=raw_result.get("species_confidence"),
-        condition=raw_result.get("condition"),
-        condition_confidence=raw_result.get("condition_confidence"),
-        severity=raw_result.get("severity"),
-        duplicate_candidates=candidates,
+    return (
+        jsonify(
+            {
+                **brief.model_dump(),
+                "duplicate_candidates": [c.model_dump() for c in candidates],
+                "request_id": get_request_id(),
+            }
+        ),
+        200,
     )
-    return jsonify(suggestion.model_dump()), 200

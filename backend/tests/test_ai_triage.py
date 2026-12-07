@@ -1,84 +1,63 @@
-"""Unit tests for image validation, priority scoring, and lazy AI triage service."""
+"""Unit tests for image validation, priority scoring, and mocked Gemini AI triage service."""
 
+import io
+import json
 import math
-from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from google.genai import errors as genai_errors
+from PIL import Image
 
 from app.errors import APIError
+from app.schemas.ai_brief import EQUIPMENT_VOCABULARY, AIRescueBrief
 from app.services.ai_triage import AITriageService, get_ai_triage_service
 from app.services.image_validation import MAX_IMAGE_BYTES, validate_image_bytes
 from app.services.priority import calculate_priority_score
 
 
-class _FakeTensor:
-    """Minimal 2D tensor stub supporting norm, matmul, transpose, and indexing."""
-
-    def __init__(self, rows: list[list[float]]) -> None:
-        self._rows = rows
-
-    def unsqueeze(self, dim: int) -> "_FakeTensor":
-        assert dim == 0
-        return self
-
-    def norm(self, dim: int = -1, keepdim: bool = True) -> "_FakeTensor":
-        norms = [[math.sqrt(sum(v * v for v in row))] for row in self._rows]
-        return _FakeTensor(norms)
-
-    def __truediv__(self, other: "_FakeTensor") -> "_FakeTensor":
-        return _FakeTensor(
-            [
-                [val / other._rows[r_idx][0] for val in row]
-                for r_idx, row in enumerate(self._rows)
-            ]
-        )
-
-    def __rmul__(self, scalar: float) -> "_FakeTensor":
-        return _FakeTensor([[scalar * val for val in row] for row in self._rows])
-
-    @property
-    def T(self) -> "_FakeTensor":
-        cols = len(self._rows[0])
-        return _FakeTensor([[row[c] for row in self._rows] for c in range(cols)])
-
-    def __matmul__(self, other: "_FakeTensor") -> "_FakeTensor":
-        result: list[list[float]] = []
-        for row in self._rows:
-            out_row: list[float] = []
-            for c_idx in range(len(other._rows[0])):
-                dot = sum(row[k] * other._rows[k][c_idx] for k in range(len(row)))
-                out_row.append(dot)
-            result.append(out_row)
-        return _FakeTensor(result)
-
-    def __getitem__(self, idx: int) -> "_FakeTensor":
-        return _FakeTensor([self._rows[idx]])
-
-    def cpu(self) -> "_FakeTensor":
-        return self
-
-    def tolist(self) -> list[float] | list[list[float]]:
-        if len(self._rows) == 1:
-            return list(self._rows[0])
-        return [list(r) for r in self._rows]
+def _make_real_jpeg_bytes(width: int = 1200, height: int = 900) -> bytes:
+    """Create valid JPEG bytes using Pillow for compression tests."""
+    img = Image.new("RGB", (width, height), color=(180, 120, 90))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    return buf.getvalue()
 
 
-class _FakeTorch:
-    @staticmethod
-    def no_grad() -> nullcontext[None]:
-        return nullcontext()
-
-    @staticmethod
-    def softmax(tensor: _FakeTensor, dim: int = -1) -> _FakeTensor:
-        out_rows: list[list[float]] = []
-        for row in tensor._rows:
-            max_v = max(row)
-            exps = [math.exp(v - max_v) for v in row]
-            total = sum(exps)
-            out_rows.append([e / total for e in exps])
-        return _FakeTensor(out_rows)
+def _valid_brief_payload(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "animal_detected": True,
+        "animal_count": 1,
+        "species_visible": "dog",
+        "condition_summary_en": "A stray dog appears to be limping on its front left leg.",
+        "condition_summary_bn": "একটি পথকুকুরের সামনের বাম পায়ে খুঁড়িয়ে হাঁটার লক্ষণ দেখা যাচ্ছে।",
+        "visible_injuries": [
+            {"body_part": "front left leg", "description": "visible swelling near paw"}
+        ],
+        "signs_of_distress": ["Possible signs of limping and guarding front limb"],
+        "mobility": "can_move",
+        "likely_situation": "Possible minor roadside injury or sprain",
+        "urgency": 0.72,
+        "confidence": 0.88,
+        "unclear_fields": [],
+        "suggested_equipment": [
+            {
+                "item": "leash/muzzle",
+                "reason": "Safe restraint if frightened",
+                "label": "suggestion",
+            },
+            {
+                "item": "blanket/towel",
+                "reason": "Gentle wrapping for transport",
+                "label": "suggestion",
+            },
+        ],
+        "species_mismatch": False,
+        "species_mismatch_warning": None,
+    }
+    base.update(overrides)
+    return base
 
 
 # ---------------------------------------------------------------------------
@@ -159,105 +138,177 @@ def test_calculate_priority_score_clamps_negative_and_zero_tau_edge_cases() -> N
 
 
 # ---------------------------------------------------------------------------
-# AI Triage Service tests
+# Mocked Gemini AI Triage Service tests (never call real Gemini API)
 # ---------------------------------------------------------------------------
 
 
-def test_ai_triage_service_starts_unloaded() -> None:
-    service = AITriageService(ai_enabled=False)
-    assert service.is_loaded() is False
-    assert get_ai_triage_service().is_loaded() is False
+def test_ai_triage_missing_api_key_returns_manual_fallback() -> None:
+    service = AITriageService(api_key="")
+    assert service.is_configured() is False
+    assert get_ai_triage_service().is_configured() is False
+
+    brief = service.analyze_image(
+        b"\xff\xd8\xff\xe0dummy",
+        species="dog",
+        condition="injured",
+        description="Limping near Dhanmondi",
+    )
+
+    assert isinstance(brief, AIRescueBrief)
+    assert brief.is_ai_suggestion is True
+    assert brief.model_status == "ai_unavailable_manual_triage"
+    assert brief.species_visible == "dog"
+    assert "AI unavailable - manual triage" in brief.condition_summary_en
+    assert brief.urgency == 0.75
 
 
-def test_ai_triage_returns_degraded_when_disabled() -> None:
-    service = AITriageService(ai_enabled=False)
-    result = service.analyze_image(b"\xff\xd8\xff\xe0dummy")
+def test_ai_triage_mocked_gemini_success_and_cache() -> None:
+    service = AITriageService(api_key="fake-gemini-key", model="gemini-3.8-flash")
+    calls = {"count": 0}
+    image_bytes = _make_real_jpeg_bytes(1600, 1200)
 
-    assert service.is_loaded() is False
-    assert result == {
-        "is_ai_suggestion": True,
-        "model_status": "degraded_manual_triage",
-        "animal_detected": None,
-        "species": None,
-        "species_confidence": None,
-        "condition": None,
-        "condition_confidence": None,
-        "severity": None,
-        "embedding": None,
-    }
+    class _FakeModels:
+        def generate_content(self, **kwargs: object) -> SimpleNamespace:
+            calls["count"] += 1
+            assert kwargs["model"] == "gemini-3.8-flash"
+            return SimpleNamespace(text=json.dumps(_valid_brief_payload()))
+
+    fake_client = SimpleNamespace(models=_FakeModels())
+
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief1 = service.analyze_image(
+            image_bytes,
+            species="dog",
+            condition="injured",
+            description="Limping near road",
+        )
+        brief2 = service.analyze_image(
+            image_bytes,
+            species="dog",
+            condition="injured",
+            description="Limping near road",
+        )
+
+    assert calls["count"] == 1
+    assert brief1.model_status == "ok"
+    assert brief1.is_ai_suggestion is True
+    assert brief1.animal_detected is True
+    assert brief1.species_visible == "dog"
+    assert brief1.urgency == pytest.approx(0.72)
+    assert all(eq.item in EQUIPMENT_VOCABULARY for eq in brief1.suggested_equipment)
+    assert brief2 == brief1
 
 
-def test_ai_triage_graceful_fallback_on_load_runtime_error(
+def test_ai_triage_no_animal_detected_skips_urgency_and_injuries() -> None:
+    service = AITriageService(api_key="fake-gemini-key")
+    payload = _valid_brief_payload(
+        animal_detected=False,
+        animal_count=0,
+        species_visible="none",
+        urgency=0.9,
+        visible_injuries=[{"body_part": "leg", "description": "should be cleared"}],
+        signs_of_distress=["should be cleared"],
+    )
+
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(
+            generate_content=lambda **_kw: SimpleNamespace(text=json.dumps(payload))
+        )
+    )
+
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief = service.analyze_image(b"\xff\xd8\xff\xe0dummy")
+
+    assert brief.model_status == "ok"
+    assert brief.animal_detected is False
+    assert brief.urgency == 0.0
+    assert brief.visible_injuries == []
+    assert brief.signs_of_distress == []
+    assert brief.suggested_equipment == []
+
+
+def test_ai_triage_species_mismatch_sets_warning() -> None:
+    service = AITriageService(api_key="fake-gemini-key")
+    payload = _valid_brief_payload(
+        species_visible="dog",
+        species_mismatch=False,
+        species_mismatch_warning=None,
+    )
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(
+            generate_content=lambda **_kw: SimpleNamespace(text=json.dumps(payload))
+        )
+    )
+
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief = service.analyze_image(b"\xff\xd8\xff\xe0dummy", species="cat")
+
+    assert brief.model_status == "ok"
+    assert brief.species_mismatch is True
+    assert brief.species_mismatch_warning is not None
+    assert "cat" in brief.species_mismatch_warning
+    assert "dog" in brief.species_mismatch_warning
+
+
+def test_ai_triage_malformed_json_falls_back_gracefully() -> None:
+    service = AITriageService(api_key="fake-gemini-key")
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(
+            generate_content=lambda **_kw: SimpleNamespace(text="{not valid json")
+        )
+    )
+
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief = service.analyze_image(b"\xff\xd8\xff\xe0dummy", species="cat", condition="sick")
+
+    assert brief.model_status == "ai_unavailable_manual_triage"
+    assert brief.species_visible == "cat"
+    assert brief.urgency == 0.6
+
+
+def test_ai_triage_timeout_retries_then_succeeds() -> None:
+    service = AITriageService(
+        api_key="fake-gemini-key",
+        max_retries=2,
+        backoff_base_seconds=0.0,
+    )
+    attempts = {"count": 0}
+
+    def _flaky_generate(**_kw: object) -> SimpleNamespace:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise TimeoutError("request timed out")
+        return SimpleNamespace(text=json.dumps(_valid_brief_payload()))
+
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=_flaky_generate))
+
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief = service.analyze_image(b"\xff\xd8\xff\xe0dummy", species="dog")
+
+    assert attempts["count"] == 2
+    assert brief.model_status == "ok"
+
+
+def test_ai_triage_http_429_retries_and_falls_back_without_leaking_key(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    service = AITriageService(ai_enabled=True)
+    secret_key = "super-secret-gemini-api-key-12345"
+    service = AITriageService(
+        api_key=secret_key,
+        max_retries=2,
+        backoff_base_seconds=0.0,
+    )
+    attempts = {"count": 0}
 
-    with patch.object(service, "_load_models", side_effect=RuntimeError("weights unavailable")):
-        result = service.analyze_image(b"\xff\xd8\xff\xe0dummy")
+    def _rate_limited(**_kw: object) -> SimpleNamespace:
+        attempts["count"] += 1
+        raise genai_errors.APIError(429, {"error": {"message": "429 RESOURCE_EXHAUSTED"}}, None)
 
-    assert result["is_ai_suggestion"] is True
-    assert result["model_status"] == "degraded_manual_triage"
-    assert result["animal_detected"] is None
-    assert result["embedding"] is None
-    assert "weights unavailable" in caplog.text
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=_rate_limited))
 
+    with patch.object(service, "_build_client", return_value=fake_client):
+        brief = service.analyze_image(b"\xff\xd8\xff\xe0dummy", species="dog", condition="injured")
 
-def test_ai_triage_mocked_yolo_and_clip_returns_normalized_embedding() -> None:
-    service = AITriageService(ai_enabled=True)
-
-    class _FakePILImage:
-        @staticmethod
-        def open(_buf: object) -> SimpleNamespace:
-            return SimpleNamespace(convert=lambda _mode: "rgb_image")
-
-    class _FakeYOLO:
-        def __call__(self, _image: object, verbose: bool = False) -> list[SimpleNamespace]:
-            boxes = [
-                SimpleNamespace(cls=[0], conf=[0.98]),  # person (ignored)
-                SimpleNamespace(cls=[16], conf=[0.92]),  # dog
-            ]
-            names = {0: "person", 16: "dog"}
-            return [SimpleNamespace(boxes=boxes, names=names)]
-
-    class _FakeCLIPModel:
-        def encode_image(self, _tensor: _FakeTensor) -> _FakeTensor:
-            # 512-d unnormalized vector
-            vec = [float((i % 7) + 1) for i in range(512)]
-            return _FakeTensor([vec])
-
-        def encode_text(self, tokens: list[str]) -> _FakeTensor:
-            # Return distinct 512-d vectors so the first prompt wins cleanly
-            rows: list[list[float]] = []
-            for idx, _prompt in enumerate(tokens):
-                if idx == 0:
-                    rows.append([float((i % 7) + 1) for i in range(512)])
-                else:
-                    rows.append([0.001 if i != idx else 1.0 for i in range(512)])
-            return _FakeTensor(rows)
-
-    def _fake_load() -> None:
-        service._torch = _FakeTorch()
-        service._pil_image = _FakePILImage()
-        service._yolo = _FakeYOLO()
-        service._clip_model = _FakeCLIPModel()
-        service._clip_preprocess = lambda _img: _FakeTensor([[1.0, 2.0]])
-        service._clip_tokenizer = lambda prompts: prompts
-
-    with patch.object(service, "_load_models", side_effect=_fake_load):
-        result = service.analyze_image(b"\xff\xd8\xff\xe0dummy")
-
-    assert service.is_loaded() is True
-    assert result["is_ai_suggestion"] is True
-    assert result["model_status"] == "ok"
-    assert result["animal_detected"] is True
-    assert result["species"] == "dog"
-    assert result["species_confidence"] == 0.92
-    assert result["condition"] == "injured"
-    assert 0.0 <= result["condition_confidence"] <= 1.0
-    assert 0.0 <= result["severity"] <= 1.0
-
-    embedding = result["embedding"]
-    assert isinstance(embedding, list)
-    assert len(embedding) == 512
-    norm_sq = sum(x * x for x in embedding)
-    assert math.isclose(norm_sq, 1.0, rel_tol=1e-4)
+    assert attempts["count"] == 3  # initial + 2 retries
+    assert brief.model_status == "ai_unavailable_manual_triage"
+    assert secret_key not in caplog.text
