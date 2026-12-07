@@ -1,31 +1,52 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, ArrowRight, CheckCircle2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, KeyRound, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import { PillButton } from '../components/ui';
 import { getRoleHomePath } from '../lib/navigation';
 import { useAuth } from '../context/useAuth';
 import type { UserRole } from '../context/auth-context';
-import { registerVolunteer } from '../lib/api';
+import { deleteAccount, registerVolunteer } from '../lib/api';
+
+type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset';
 
 export function AuthPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { user, session, role, isConfigured, signIn, signUp, signOut } = useAuth();
+  const {
+    user,
+    session,
+    role,
+    isConfigured,
+    isPasswordRecovery,
+    signIn,
+    signUp,
+    signOut,
+    resetPasswordForEmail,
+    updatePassword,
+  } = useAuth();
 
-  const initialMode =
-    searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const modeParam = searchParams.get('mode');
+  const initialMode: AuthMode =
+    modeParam === 'signup'
+      ? 'signup'
+      : modeParam === 'forgot'
+        ? 'forgot'
+        : modeParam === 'reset'
+          ? 'reset'
+          : 'signin';
   const initialRoleParam = searchParams.get('role');
   const initialRole: Exclude<UserRole, 'admin'> =
     initialRoleParam === 'volunteer' || initialRoleParam === 'organization'
       ? initialRoleParam
       : 'public_user';
 
-  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [area, setArea] = useState('');
@@ -35,18 +56,22 @@ export function AuthPage() {
     useState<Exclude<UserRole, 'admin'>>(initialRole);
   const [submitting, setSubmitting] = useState(false);
   const [justAuthenticated, setJustAuthenticated] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const fromPath = (location.state as { from?: string } | null)?.from;
   const targetDashboard = getRoleHomePath(role, user);
 
+  const activeMode: AuthMode = isPasswordRecovery ? 'reset' : mode;
+
   useEffect(() => {
-    if (!justAuthenticated || !user) return;
+    if (!justAuthenticated || !user || activeMode === 'reset') return;
     const destination =
       fromPath && fromPath !== '/auth' ? fromPath : targetDashboard;
     navigate(destination, { replace: true });
-  }, [justAuthenticated, user, fromPath, targetDashboard, navigate]);
+  }, [justAuthenticated, user, activeMode, fromPath, targetDashboard, navigate]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,7 +80,37 @@ export function AuthPage() {
     setSuccessMsg(null);
     setSubmitting(true);
 
-    if (mode === 'signin') {
+    if (activeMode === 'forgot') {
+      const { error } = await resetPasswordForEmail(email.trim());
+      if (error) {
+        setErrorMsg(error);
+      } else {
+        setSuccessMsg(t('auth.resetEmailSent'));
+      }
+      setSubmitting(false);
+      return;
+    }
+
+    if (activeMode === 'reset') {
+      if (password !== confirmPassword) {
+        setErrorMsg(t('auth.passwordMismatch'));
+        setSubmitting(false);
+        return;
+      }
+      const { error } = await updatePassword(password);
+      if (error) {
+        setErrorMsg(error);
+      } else {
+        setSuccessMsg(t('auth.passwordUpdated'));
+        setPassword('');
+        setConfirmPassword('');
+        setMode('signin');
+      }
+      setSubmitting(false);
+      return;
+    }
+
+    if (activeMode === 'signin') {
       const { error } = await signIn(email.trim(), password);
       if (error) {
         setErrorMsg(error);
@@ -102,7 +157,7 @@ export function AuthPage() {
     setSubmitting(false);
   };
 
-  if (user) {
+  if (user && activeMode !== 'reset') {
     return (
       <div className="mx-auto max-w-md py-8">
         <section
@@ -159,10 +214,90 @@ export function AuthPage() {
               <span>{errorMsg}</span>
             </div>
           )}
+
+          {successMsg && (
+            <div className="notice-box info mt-4" role="status">
+              <CheckCircle2 size={18} aria-hidden="true" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          <div className="mt-6 pt-5 border-t border-[#E5E5E5] dark:border-[#2E2E2E]">
+            <h2 className="text-sm font-bold text-[#DC2626] dark:text-[#F87171]">
+              {t('auth.deleteAccountTitle')}
+            </h2>
+            <p className="mt-1 text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
+              {t('auth.deleteAccountDesc')}
+            </p>
+            {!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setConfirmDelete(true);
+                }}
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:underline"
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <span>{t('auth.deleteAccountButton')}</span>
+              </button>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    if (!session?.access_token) return;
+                    setDeleting(true);
+                    setErrorMsg(null);
+                    try {
+                      await deleteAccount(session.access_token);
+                      await signOut();
+                      navigate('/home', { replace: true });
+                    } catch {
+                      setErrorMsg(t('auth.deleteAccountFailed'));
+                    } finally {
+                      setDeleting(false);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-full bg-[#DC2626] text-white text-xs font-bold hover:bg-[#B91C1C] disabled:opacity-60"
+                >
+                  {deleting
+                    ? t('auth.deletingAccount')
+                    : t('auth.deleteAccountConfirm')}
+                </button>
+                <PillButton
+                  type="button"
+                  variant="white"
+                  fullWidth
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  {t('auth.deleteAccountCancel')}
+                </PillButton>
+              </div>
+            )}
+          </div>
         </section>
       </div>
     );
   }
+
+  const headingText =
+    activeMode === 'signup'
+      ? t('auth.signUpTitle')
+      : activeMode === 'forgot'
+        ? t('auth.forgotTitle')
+        : activeMode === 'reset'
+          ? t('auth.resetTitle')
+          : t('auth.signInTitle');
+
+  const subtitleText =
+    activeMode === 'forgot'
+      ? t('auth.forgotSubtitle')
+      : activeMode === 'reset'
+        ? t('auth.resetSubtitle')
+        : t('auth.subtitle');
 
   return (
     <div className="mx-auto max-w-md py-6">
@@ -171,17 +306,21 @@ export function AuthPage() {
         aria-labelledby="auth-heading"
       >
         <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFD60A] text-[#0F0F0F] mb-4">
-          <LogIn size={22} aria-hidden="true" />
+          {activeMode === 'forgot' || activeMode === 'reset' ? (
+            <KeyRound size={22} aria-hidden="true" />
+          ) : (
+            <LogIn size={22} aria-hidden="true" />
+          )}
         </div>
 
         <h1
           id="auth-heading"
           className="text-2xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
         >
-          {mode === 'signin' ? t('auth.signInTitle') : t('auth.signUpTitle')}
+          {headingText}
         </h1>
         <p className="mt-1.5 text-sm text-[#5C5C5C] dark:text-[#A3A3A3]">
-          {t('auth.subtitle')}
+          {subtitleText}
         </p>
 
         {!isConfigured && (
@@ -206,7 +345,7 @@ export function AuthPage() {
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
-          {mode === 'signup' && (
+          {activeMode === 'signup' && (
             <>
               <div className="form-group">
                 <label htmlFor="auth-full-name">{t('auth.fullNameLabel')}</label>
@@ -298,36 +437,92 @@ export function AuthPage() {
             </>
           )}
 
-          <div className="form-group">
-            <label htmlFor="auth-email">{t('auth.emailLabel')}</label>
-            <input
-              id="auth-email"
-              type="email"
-              className="form-input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={t('auth.emailPlaceholder')}
-              autoComplete="email"
-              required
-            />
-          </div>
+          {activeMode !== 'reset' && (
+            <div className="form-group">
+              <label htmlFor="auth-email">{t('auth.emailLabel')}</label>
+              <input
+                id="auth-email"
+                type="email"
+                className="form-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
+                autoComplete="email"
+                required
+              />
+            </div>
+          )}
 
-          <div className="form-group">
-            <label htmlFor="auth-password">{t('auth.passwordLabel')}</label>
-            <input
-              id="auth-password"
-              type="password"
-              className="form-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t('auth.passwordPlaceholder')}
-              autoComplete={
-                mode === 'signin' ? 'current-password' : 'new-password'
-              }
-              minLength={6}
-              required
-            />
-          </div>
+          {(activeMode === 'signin' || activeMode === 'signup') && (
+            <div className="form-group">
+              <div className="flex items-center justify-between">
+                <label htmlFor="auth-password">{t('auth.passwordLabel')}</label>
+                {activeMode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setSuccessMsg(null);
+                      setMode('forgot');
+                    }}
+                    className="text-xs font-semibold text-[#5C5C5C] dark:text-[#A3A3A3] hover:text-[#0F0F0F] dark:hover:text-white hover:underline"
+                  >
+                    {t('auth.forgotPasswordLink')}
+                  </button>
+                )}
+              </div>
+              <input
+                id="auth-password"
+                type="password"
+                className="form-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t('auth.passwordPlaceholder')}
+                autoComplete={
+                  activeMode === 'signin' ? 'current-password' : 'new-password'
+                }
+                minLength={6}
+                required
+              />
+            </div>
+          )}
+
+          {activeMode === 'reset' && (
+            <>
+              <div className="form-group">
+                <label htmlFor="auth-new-password">
+                  {t('auth.newPasswordLabel')}
+                </label>
+                <input
+                  id="auth-new-password"
+                  type="password"
+                  className="form-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('auth.passwordPlaceholder')}
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="auth-confirm-password">
+                  {t('auth.confirmPasswordLabel')}
+                </label>
+                <input
+                  id="auth-confirm-password"
+                  type="password"
+                  className="form-input"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder={t('auth.passwordPlaceholder')}
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </div>
+            </>
+          )}
 
           <div className="flex flex-col gap-2.5 pt-2">
             <PillButton
@@ -340,9 +535,13 @@ export function AuthPage() {
               <span>
                 {submitting
                   ? t('auth.submitting')
-                  : mode === 'signin'
+                  : activeMode === 'signin'
                     ? t('auth.signInButton')
-                    : t('auth.signUpButton')}
+                    : activeMode === 'signup'
+                      ? t('auth.signUpButton')
+                      : activeMode === 'forgot'
+                        ? t('auth.sendResetLinkButton')
+                        : t('auth.updatePasswordButton')}
               </span>
             </PillButton>
 
@@ -356,7 +555,7 @@ export function AuthPage() {
                 setMode((prev) => (prev === 'signin' ? 'signup' : 'signin'));
               }}
             >
-              {mode === 'signin'
+              {activeMode === 'signin'
                 ? t('auth.switchToSignUp')
                 : t('auth.switchToSignIn')}
             </PillButton>

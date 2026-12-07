@@ -693,3 +693,22 @@ export async function verifyVolunteer(
 
   return (await response.json()) as { profile?: VolunteerProfile; request_id?: string };
 }
+
+export async function deleteAccount(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<{ deleted: boolean }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/account`, {
+    method: 'DELETE',
+    headers: {
+      ...buildAuthHeaders(accessToken),
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as { deleted: boolean };
+}

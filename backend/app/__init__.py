@@ -16,6 +16,7 @@ from app.errors import APIError, build_error_response, get_request_id
 
 limiter = Limiter(key_func=get_remote_address)
 
+from app.routes.account import account_bp  # noqa: E402
 from app.routes.duplicates import duplicates_bp  # noqa: E402
 from app.routes.geocode import geocode_bp  # noqa: E402
 from app.routes.health import health_bp  # noqa: E402
@@ -71,6 +72,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(volunteers_bp)
     app.register_blueprint(geocode_bp)
     app.register_blueprint(duplicates_bp)
+    app.register_blueprint(account_bp)
 
     return app
 

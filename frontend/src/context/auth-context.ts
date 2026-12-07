@@ -14,6 +14,7 @@ export interface AuthContextValue {
   loading: boolean;
   isConfigured: boolean;
   isVolunteerOrAbove: boolean;
+  isPasswordRecovery: boolean;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (
     email: string,
@@ -22,6 +23,8 @@ export interface AuthContextValue {
     role: Exclude<UserRole, 'admin'>,
   ) => Promise<AuthResult>;
   signOut: () => Promise<AuthResult>;
+  resetPasswordForEmail: (email: string) => Promise<AuthResult>;
+  updatePassword: (newPassword: string) => Promise<AuthResult>;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);

@@ -1326,6 +1326,49 @@ class SupabaseClient:
             "admin",
         }
 
+    def delete_user_account(self, user_id: str) -> None:
+        """Release active volunteer assignments and permanently delete the Supabase Auth user."""
+        url, key = self._require_configured()
+        try:
+            assign_resp = httpx.get(
+                f"{url}/rest/v1/rescue_assignments",
+                headers=self._headers(key),
+                params={
+                    "volunteer_id": f"eq.{user_id}",
+                    "select": "report_id",
+                },
+                timeout=self._timeout,
+            )
+            assign_resp.raise_for_status()
+            assignments = assign_resp.json()
+            report_ids = [
+                row["report_id"]
+                for row in assignments
+                if isinstance(row, dict) and isinstance(row.get("report_id"), str)
+            ]
+            if report_ids:
+                ids_filter = ",".join(report_ids)
+                httpx.patch(
+                    f"{url}/rest/v1/reports",
+                    headers=self._headers(key),
+                    params={
+                        "id": f"in.({ids_filter})",
+                        "status": "in.(accepted,in_progress)",
+                    },
+                    json={"status": "pending"},
+                    timeout=self._timeout,
+                ).raise_for_status()
+
+            del_resp = httpx.delete(
+                f"{url}/auth/v1/admin/users/{user_id}",
+                headers=self._headers(key),
+                timeout=self._timeout,
+            )
+            del_resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to delete user account %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to delete user account", 502) from exc
+
 
 _default_client: SupabaseClient | None = None
 _client_lock = threading.Lock()

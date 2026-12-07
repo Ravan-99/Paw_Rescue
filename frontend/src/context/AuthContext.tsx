@@ -21,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -45,9 +46,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
       setUser(nextSession?.user ?? null);
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+      }
       setLoading(false);
     });
 
@@ -107,6 +113,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const signOut = async (): Promise<AuthResult> => {
       if (!supabase) return { error: null };
       const { error } = await supabase.auth.signOut();
+      if (!error) {
+        setIsPasswordRecovery(false);
+      }
+      return { error: error ? error.message : null };
+    };
+
+    const resetPasswordForEmail = async (
+      email: string,
+    ): Promise<AuthResult> => {
+      if (!supabase) {
+        return {
+          error:
+            'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
+        };
+      }
+      const redirectTo = `${window.location.origin}/auth?mode=reset`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo,
+      });
+      return { error: error ? error.message : null };
+    };
+
+    const updatePassword = async (
+      newPassword: string,
+    ): Promise<AuthResult> => {
+      if (!supabase) {
+        return {
+          error:
+            'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.',
+        };
+      }
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (!error) {
+        setIsPasswordRecovery(false);
+      }
       return { error: error ? error.message : null };
     };
 
@@ -117,11 +160,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isConfigured: isSupabaseConfigured,
       isVolunteerOrAbove,
+      isPasswordRecovery,
       signIn,
       signUp,
       signOut,
+      resetPasswordForEmail,
+      updatePassword,
     };
-  }, [user, session, loading]);
+  }, [user, session, loading, isPasswordRecovery]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
