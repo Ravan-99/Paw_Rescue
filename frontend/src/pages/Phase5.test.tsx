@@ -31,9 +31,12 @@ function makeAuthContext(
     loading: false,
     isConfigured: true,
     isVolunteerOrAbove: false,
+    isPasswordRecovery: false,
     signIn: async () => ({ error: null }),
     signUp: async () => ({ error: null }),
     signOut: async () => ({ error: null }),
+    resetPasswordForEmail: async () => ({ error: null }),
+    updatePassword: async () => ({ error: null }),
     ...overrides,
   };
 }

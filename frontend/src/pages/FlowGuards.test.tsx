@@ -20,9 +20,12 @@ function makeAuthValue(overrides: Partial<AuthContextValue> = {}): AuthContextVa
     isConfigured: true,
     isVolunteerOrAbove:
       role === 'volunteer' || role === 'organization' || role === 'admin',
+    isPasswordRecovery: false,
     signIn: async () => ({ error: null }),
     signUp: async () => ({ error: null }),
     signOut: async () => ({ error: null }),
+    resetPasswordForEmail: async () => ({ error: null }),
+    updatePassword: async () => ({ error: null }),
     ...overrides,
   };
 }
