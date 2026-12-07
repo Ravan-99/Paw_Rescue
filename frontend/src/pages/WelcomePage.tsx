@@ -126,6 +126,9 @@ export function WelcomePage() {
           <p className="mt-2.5 text-[15px] md:text-base leading-snug text-neutral-100 max-w-md mx-auto">
             {t('welcome.subtitle')}
           </p>
+          <p className="mt-2 text-base md:text-lg font-bold text-[#FFD60A]">
+            {t('welcome.banglaLine')}
+          </p>
         </motion.div>
       </header>
 
