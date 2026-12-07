@@ -70,9 +70,9 @@ export function App() {
             <Route
               path="/volunteer"
               element={
-                <RequireRole roles={['volunteer', 'organization', 'admin']}>
+                <RequireAuth>
                   <VolunteerDashboardPage />
-                </RequireRole>
+                </RequireAuth>
               }
             />
             <Route

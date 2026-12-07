@@ -423,7 +423,7 @@ class SupabaseClient:
 
         payload = {
             "p_timeout_minutes": timeout_minutes,
-            "p_escalation_radius_km": escalation_radius_km,
+            "p_expanded_radius_km": escalation_radius_km,
         }
         try:
             resp = httpx.post(
@@ -1032,34 +1032,42 @@ class SupabaseClient:
         page: int = 1,
         per_page: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
-        """List rescue cases accepted by a verified volunteer."""
+        """List rescue cases accepted by a verified volunteer via rescue_assignments."""
         url, key = self._require_configured()
         params: dict[str, str | int] = {
-            "accepted_by": f"eq.{volunteer_id}",
+            "volunteer_id": f"eq.{volunteer_id}",
             "select": (
-                "id,description,species,condition,severity,ai_confidence,"
+                "report_id,accepted_at,completed_at,"
+                "reports(id,description,species,condition,severity,ai_confidence,"
                 "is_ai_suggestion,ai_rescue_brief,location,coarse_location,address_label,"
-                "status,escalated_at,alert_radius_km,created_at,report_images(storage_path)"
+                "status,escalated_at,alert_radius_km,created_at,report_images(storage_path))"
             ),
-            "order": "created_at.desc",
+            "order": "accepted_at.desc",
             "limit": per_page,
             "offset": (page - 1) * per_page,
         }
         try:
             resp = httpx.get(
-                f"{url}/rest/v1/reports",
+                f"{url}/rest/v1/rescue_assignments",
                 headers=self._headers(key, prefer="count=exact"),
                 params=params,
                 timeout=self._timeout,
             )
             resp.raise_for_status()
             data = resp.json()
-            rows = data if isinstance(data, list) else []
+            assignment_rows = data if isinstance(data, list) else []
         except httpx.HTTPError as exc:
             logger.error("Failed to list my cases for %s: %s", volunteer_id, exc)
             raise APIError("DATABASE_ERROR", "Failed to list volunteer cases", 502) from exc
 
-        total = _parse_content_range_total(resp.headers.get("Content-Range"), len(rows))
+        total = _parse_content_range_total(
+            resp.headers.get("Content-Range"), len(assignment_rows)
+        )
+        rows = [
+            ar["reports"]
+            for ar in assignment_rows
+            if isinstance(ar, dict) and isinstance(ar.get("reports"), dict)
+        ]
         normalized: list[dict[str, Any]] = []
         for row in rows:
             if not isinstance(row, dict):
@@ -1189,13 +1197,18 @@ class SupabaseClient:
         *,
         user_id: str,
         is_on_duty: bool,
+        share_location: bool | None = None,
         lat: float | None = None,
         lng: float | None = None,
     ) -> dict[str, Any]:
         """Update volunteer duty status and optional last known coordinates."""
         url, key = self._require_configured()
         payload: dict[str, Any] = {"is_on_duty": is_on_duty}
-        if lat is not None and lng is not None:
+        if share_location is False:
+            payload["last_lat"] = None
+            payload["last_lng"] = None
+            payload["last_location_at"] = None
+        elif lat is not None and lng is not None:
             payload["last_lat"] = lat
             payload["last_lng"] = lng
             payload["last_location_at"] = datetime.now(UTC).isoformat()

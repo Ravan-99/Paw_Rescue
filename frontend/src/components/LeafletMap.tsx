@@ -144,8 +144,20 @@ export function LeafletMap({
       pickerLayerRef.current = null;
       routeLayerRef.current = null;
     };
-    // Initialize map once; center/zoom updates are handled in separate effects
+    // Initialize map once; center/zoom/variant updates are handled in separate effects
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const tilePane = map.getPane('tilePane');
+    if (tilePane) {
+      tilePane.style.filter =
+        variant === 'dark'
+          ? 'invert(100%) hue-rotate(180deg) brightness(86%) contrast(96%) grayscale(70%)'
+          : '';
+    }
   }, [variant]);
 
   useEffect(() => {

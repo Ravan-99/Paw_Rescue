@@ -271,6 +271,7 @@ export function VolunteerDashboardPage() {
       const message =
         err instanceof Error ? err.message : t('volunteer.acceptErrorFallback');
       setQueueError(message);
+      throw err;
     } finally {
       setAcceptingId(null);
     }

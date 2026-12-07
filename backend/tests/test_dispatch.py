@@ -544,6 +544,7 @@ def test_volunteer_availability_endpoint(
     assert captured == {
         "user_id": "vol-1",
         "is_on_duty": True,
+        "share_location": None,
         "lat": 23.8103,
         "lng": 90.4125,
     }

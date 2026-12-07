@@ -48,6 +48,7 @@ def update_availability() -> tuple[Response, int]:
     profile = get_supabase_client().update_volunteer_availability(
         user_id=g.current_user.id,
         is_on_duty=body.is_on_duty,
+        share_location=body.share_location,
         lat=body.lat,
         lng=body.lng,
     )
@@ -59,7 +60,7 @@ def update_availability() -> tuple[Response, int]:
 def list_volunteers() -> tuple[Response, int]:
     """List volunteer and organization profiles for admin verification review."""
     status = request.args.get("status")
-    if status and status not in {"pending", "verified", "all"}:
+    if status is not None and status not in {"pending", "verified", "all"}:
         raise APIError(
             "VALIDATION_ERROR",
             "Query parameter 'status' must be 'pending', 'verified', or 'all'",

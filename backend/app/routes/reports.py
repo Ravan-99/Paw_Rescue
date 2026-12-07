@@ -146,11 +146,14 @@ def create_report() -> tuple[Response, int]:
             candidates=raw_candidates,
         )
 
-    # Trigger escalation/alert check for overdue unaccepted reports
-    supabase.escalate_unaccepted_reports(
-        timeout_minutes=int(current_app.config.get("ESCALATION_TIMEOUT_MINUTES", 10)),
-        escalation_radius_km=float(current_app.config.get("ESCALATION_RADIUS_KM", 15.0)),
-    )
+    # Trigger escalation/alert check for overdue unaccepted reports (best-effort)
+    try:
+        supabase.escalate_unaccepted_reports(
+            timeout_minutes=int(current_app.config.get("ESCALATION_TIMEOUT_MINUTES", 10)),
+            escalation_radius_km=float(current_app.config.get("ESCALATION_RADIUS_KM", 15.0)),
+        )
+    except Exception as exc:
+        logger.warning("Post-commit escalation check failed: %s", exc)
 
     coarse = persisted.get("coarse_location") or {}
     persisted_images = persisted.get("image_urls")

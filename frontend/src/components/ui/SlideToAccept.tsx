@@ -45,6 +45,12 @@ export function SlideToAccept({
     try {
       await onAccept();
       setIsCompleted(true);
+    } catch {
+      if (prefersReducedMotion) {
+        x.set(0);
+      } else {
+        animate(x, 0, { type: 'spring', stiffness: 420, damping: 30 });
+      }
     } finally {
       setIsBusy(false);
     }

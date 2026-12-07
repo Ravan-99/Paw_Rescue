@@ -107,6 +107,7 @@ class VolunteerAvailabilityRequest(BaseModel):
     """Request payload for PATCH /api/volunteers/availability."""
 
     is_on_duty: bool
+    share_location: bool | None = None
     lat: float | None = Field(default=None, ge=-90.0, le=90.0)
     lng: float | None = Field(default=None, ge=-180.0, le=180.0)
 

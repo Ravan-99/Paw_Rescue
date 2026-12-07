@@ -66,7 +66,7 @@ CREATE OR REPLACE FUNCTION public.create_report_atomic(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_report public.reports%ROWTYPE;
@@ -185,7 +185,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT
     r.id AS report_id,
@@ -251,7 +251,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   WITH cfg AS (
     SELECT
@@ -334,7 +334,7 @@ AS $$
   ORDER BY priority_score DESC, b.created_at ASC;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) TO service_role;
 
 -- 7. Escalate unaccepted Pending reports and notify nearby verified on-duty volunteers
@@ -347,7 +347,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   RETURN QUERY
@@ -392,7 +392,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) TO service_role;
 
 -- 8. Admin RPC to verify/unverify a volunteer and sync auth.users.raw_app_meta_data.role
@@ -415,6 +415,10 @@ DECLARE
   v_role text;
   v_is_verified boolean;
 BEGIN
+  IF auth.role() <> 'service_role' THEN
+    RAISE EXCEPTION 'FORBIDDEN';
+  END IF;
+
   IF p_role IS NOT NULL AND p_role NOT IN ('public_user', 'volunteer', 'organization', 'admin') THEN
     RAISE EXCEPTION 'INVALID_ROLE';
   END IF;
@@ -441,7 +445,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) TO service_role;
 
 -- 9. Ensure public.reports and public.notifications are in supabase_realtime

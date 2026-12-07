@@ -248,6 +248,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_read_created
   ON public.notifications (user_id, is_read, created_at DESC);
 
 -- 14. Public Reports View (privacy-safe: never exposes exact location, reporter_id, or contact info)
+DROP VIEW IF EXISTS public.public_reports_view CASCADE;
 CREATE OR REPLACE VIEW public.public_reports_view AS
 SELECT
   id,
@@ -291,7 +292,8 @@ GRANT SELECT ON public.organizations TO anon, authenticated;
 GRANT INSERT, UPDATE ON public.organizations TO authenticated;
 
 GRANT SELECT, INSERT, UPDATE ON public.profiles TO authenticated;
-GRANT SELECT, INSERT, UPDATE ON public.reports TO authenticated;
+REVOKE INSERT, UPDATE ON public.reports FROM authenticated;
+GRANT SELECT ON public.reports TO authenticated;
 GRANT SELECT, INSERT ON public.report_images TO authenticated;
 GRANT SELECT, INSERT ON public.status_history TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.rescue_assignments TO authenticated;
@@ -306,7 +308,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -322,7 +324,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT EXISTS (
     SELECT 1
@@ -337,7 +339,7 @@ CREATE OR REPLACE FUNCTION public.prevent_profile_privilege_escalation()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   -- Allow privileged migrations / service_role (no auth.uid()) or admins
@@ -691,7 +693,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT
     r.id AS report_id,
@@ -714,7 +716,7 @@ AS $$
   LIMIT 10;
 $$;
 
-REVOKE ALL ON FUNCTION public.find_duplicate_candidates(vector(512), double precision, double precision, double precision, double precision, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.find_duplicate_candidates(vector(512), double precision, double precision, double precision, double precision, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.find_duplicate_candidates(vector(512), double precision, double precision, double precision, double precision, integer) TO service_role;
 
 -- ============================================================================
@@ -740,7 +742,7 @@ CREATE OR REPLACE FUNCTION public.create_report_atomic(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_report public.reports%ROWTYPE;
@@ -822,7 +824,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_report_atomic(
   uuid, text, text, double precision, double precision, text, text, real, real, boolean, text, vector(512)
-) FROM PUBLIC;
+) FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION public.create_report_atomic(
   uuid, text, text, double precision, double precision, text, text, real, real, boolean, text, vector(512)
@@ -864,7 +866,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   WITH cfg AS (
     SELECT
@@ -933,7 +935,7 @@ AS $$
   ORDER BY priority_score DESC, b.created_at ASC;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.accept_report_atomic(
@@ -946,7 +948,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_status text;
@@ -999,7 +1001,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.accept_report_atomic(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.accept_report_atomic(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.accept_report_atomic(uuid, uuid) TO service_role;
 
 -- ============================================================================
@@ -1023,7 +1025,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_old_status text;
@@ -1093,7 +1095,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.update_report_status_atomic(uuid, text, uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.update_report_status_atomic(uuid, text, uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_report_status_atomic(uuid, text, uuid, text) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.confirm_duplicate_atomic(
@@ -1110,7 +1112,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_old_status text;
@@ -1190,7 +1192,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.confirm_duplicate_atomic(uuid, uuid, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.confirm_duplicate_atomic(uuid, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.confirm_duplicate_atomic(uuid, uuid, text, uuid) TO service_role;
 
 DO $$
@@ -1217,7 +1219,7 @@ CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_role text;
@@ -1282,7 +1284,7 @@ CREATE OR REPLACE FUNCTION public.create_report_atomic(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_report public.reports%ROWTYPE;
@@ -1439,7 +1441,7 @@ CREATE OR REPLACE FUNCTION public.create_report_atomic(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_report public.reports%ROWTYPE;
@@ -1533,7 +1535,7 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_report_atomic(
   uuid, text, text, double precision, double precision, text, text, real, real, boolean, text, vector(512), jsonb
-) FROM PUBLIC;
+) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_report_atomic(
   uuid, text, text, double precision, double precision, text, text, real, real, boolean, text, vector(512), jsonb
 ) TO service_role;
@@ -1558,7 +1560,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   SELECT
     r.id AS report_id,
@@ -1587,7 +1589,7 @@ AS $$
   LIMIT 10;
 $$;
 
-REVOKE ALL ON FUNCTION public.find_duplicate_candidates_v2(text, double precision, double precision, double precision, integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.find_duplicate_candidates_v2(text, double precision, double precision, double precision, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.find_duplicate_candidates_v2(text, double precision, double precision, double precision, integer) TO service_role;
 
 -- 6. Update public.get_nearby_reports (drop first because RETURNS TABLE changed)
@@ -1624,7 +1626,7 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
   WITH cfg AS (
     SELECT
@@ -1707,7 +1709,7 @@ AS $$
   ORDER BY priority_score DESC, b.created_at ASC;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_nearby_reports(double precision, double precision, double precision) TO service_role;
 
 -- 7. Escalate unaccepted Pending reports and notify nearby verified on-duty volunteers
@@ -1720,7 +1722,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 BEGIN
   RETURN QUERY
@@ -1765,7 +1767,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.escalate_unaccepted_reports(integer, double precision) TO service_role;
 
 -- 8. Admin RPC to verify/unverify a volunteer and sync auth.users.raw_app_meta_data.role
@@ -1781,13 +1783,17 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_id uuid;
   v_role text;
   v_is_verified boolean;
 BEGIN
+  IF auth.role() <> 'service_role' THEN
+    RAISE EXCEPTION 'FORBIDDEN';
+  END IF;
+
   IF p_role IS NOT NULL AND p_role NOT IN ('public_user', 'volunteer', 'organization', 'admin') THEN
     RAISE EXCEPTION 'INVALID_ROLE';
   END IF;
@@ -1814,7 +1820,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_set_volunteer_verification(uuid, boolean, text) TO service_role;
 
 -- 9. Ensure public.reports and public.notifications are in supabase_realtime

@@ -116,16 +116,22 @@ def build_manual_fallback_brief(
     )
 
 
+_MAX_DECODED_PIXELS = 25_000_000
+
+
 def _compress_image_for_gemini(image_bytes: bytes) -> tuple[bytes, str]:
     """Resize and JPEG-compress an image via Pillow before sending to Gemini."""
     try:
         with Image.open(io.BytesIO(image_bytes)) as img:
+            width, height = img.size
+            if width <= 0 or height <= 0 or (width * height) > _MAX_DECODED_PIXELS:
+                raise ValueError("Image dimensions exceed maximum allowed pixel budget")
             rgb = img.convert("RGB")
             rgb.thumbnail((_MAX_IMAGE_DIMENSION, _MAX_IMAGE_DIMENSION))
             buf = io.BytesIO()
             rgb.save(buf, format="JPEG", quality=85, optimize=True)
             return buf.getvalue(), "image/jpeg"
-    except (UnidentifiedImageError, OSError, ValueError):
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         return image_bytes, "image/jpeg"
 
 
@@ -326,7 +332,17 @@ class AITriageService:
             "Analyze the attached image and produce the structured AIRescueBrief JSON."
         )
 
-        client = self._build_client(api_key)
+        last_exc: Exception | None = None
+        try:
+            client = self._build_client(api_key)
+        except Exception as exc:
+            logger.warning("Gemini client setup failed; falling back to manual triage: %s", exc)
+            return build_manual_fallback_brief(
+                species=species,
+                condition=condition,
+                description=description,
+            )
+
         config = types.GenerateContentConfig(
             system_instruction=_SYSTEM_INSTRUCTION,
             response_mime_type="application/json",
@@ -338,7 +354,6 @@ class AITriageService:
             prompt,
         ]
 
-        last_exc: Exception | None = None
         for attempt in range(max_retries + 1):
             try:
                 response = client.models.generate_content(

@@ -114,6 +114,7 @@ export function CaseDetailPage() {
             : t('volunteer.acceptErrorFallback'),
         );
       }
+      throw err;
     }
   }
 
