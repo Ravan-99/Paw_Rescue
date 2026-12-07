@@ -55,7 +55,7 @@ export function WelcomePage() {
       {/* Top gradient scrim only — keeps middle ~40% over the dog bright & uncovered */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[34%] bg-gradient-to-b from-[#0F0F0F]/90 via-[#0F0F0F]/55 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[40%] bg-gradient-to-b from-[#0F0F0F]/95 via-[#0F0F0F]/72 to-transparent"
       />
 
       {/* Bottom gradient scrim only — keeps middle ~40% over the dog bright & uncovered */}
@@ -118,15 +118,15 @@ export function WelcomePage() {
           initial={prefersReducedMotion ? undefined : { opacity: 0, y: 14 }}
           animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
           transition={{ ...SPRING_SNAPPY, delay: 0.08 }}
-          className="mt-4 md:mt-5 text-center max-w-xl mx-auto"
+          className="mt-3 md:mt-4 text-center max-w-xl mx-auto"
         >
-          <h1 className="heading-display text-[32px] sm:text-[40px] md:text-[46px] font-extrabold leading-[1.06] tracking-tight text-white drop-shadow-sm">
+          <h1 className="heading-display text-[32px] sm:text-[40px] md:text-[46px] font-extrabold leading-[1.06] tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
             {t('welcome.headline')}
           </h1>
-          <p className="mt-2.5 text-[15px] md:text-base leading-snug text-neutral-100 max-w-md mx-auto">
+          <p className="mt-2 text-[15px] md:text-base leading-snug text-neutral-100 max-w-md mx-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
             {t('welcome.subtitle')}
           </p>
-          <p className="mt-2 text-base md:text-lg font-bold text-[#FFD60A]">
+          <p className="mt-2 inline-block px-3.5 py-1 rounded-full bg-black/50 text-base md:text-lg font-bold text-[#FFD60A] drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
             {t('welcome.banglaLine')}
           </p>
         </motion.div>
