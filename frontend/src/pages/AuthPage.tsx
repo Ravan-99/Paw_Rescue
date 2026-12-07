@@ -158,34 +158,66 @@ export function AuthPage() {
   };
 
   if (user && activeMode !== 'reset') {
+    const displayName =
+      (user.user_metadata?.full_name as string | undefined) ||
+      user.email ||
+      'PawRescue';
+    const initials = displayName
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'PR';
+
     return (
-      <div className="mx-auto max-w-md py-8">
+      <div className="mx-auto max-w-md px-4 py-8 sm:py-12">
         <section
-          className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+          className="rounded-3xl bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
           aria-labelledby="auth-heading"
         >
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFD60A] text-[#0F0F0F] mb-4">
-            <ShieldCheck size={22} aria-hidden="true" />
+          {/* Identity header */}
+          <div className="flex items-start gap-3.5">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFD60A] text-[#0F0F0F] font-extrabold text-base shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1
+                id="auth-heading"
+                className="text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+              >
+                {t('auth.signedInTitle')}
+              </h1>
+              <p className="mt-0.5 text-sm text-[#5C5C5C] dark:text-[#A3A3A3] truncate">
+                {user.email ?? ''}
+              </p>
+              <span className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFD60A]/20 border border-[#FFD60A]/50 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
+                <ShieldCheck size={12} aria-hidden="true" />
+                <span>{t(`auth.roles.${role}`)}</span>
+              </span>
+            </div>
           </div>
 
-          <h1
-            id="auth-heading"
-            className="text-2xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
-          >
-            {t('auth.signedInTitle')}
-          </h1>
-          <p className="mt-1.5 text-sm text-[#5C5C5C] dark:text-[#A3A3A3]">
-            {t('auth.signedInEmail', { email: user.email ?? '' })}
-          </p>
+          {/* Feedback banners above actions */}
+          {successMsg && (
+            <div className="notice-box info mt-5" role="status">
+              <CheckCircle2 size={18} aria-hidden="true" />
+              <span>{successMsg}</span>
+            </div>
+          )}
 
-          <div className="mt-4">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FFD60A]/20 border border-[#FFD60A]/50 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
-              {t('auth.roleBadge', { role: t(`auth.roles.${role}`) })}
-            </span>
-          </div>
+          {errorMsg && (
+            <div className="notice-box error mt-5" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
-          <div className="mt-6 space-y-2.5">
-            <Link to={fromPath && fromPath !== '/auth' ? fromPath : targetDashboard}>
+          {/* Primary + secondary actions with clear hierarchy */}
+          <div className="mt-6 flex flex-col gap-3">
+            <Link
+              to={fromPath && fromPath !== '/auth' ? fromPath : targetDashboard}
+              className="block"
+            >
               <PillButton variant="yellow" fullWidth>
                 <span>{t('auth.continueToDashboard')}</span>
                 <ArrowRight size={17} aria-hidden="true" />
@@ -193,7 +225,7 @@ export function AuthPage() {
             </Link>
 
             <PillButton
-              variant="black"
+              variant="white"
               fullWidth
               onClick={async () => {
                 setErrorMsg(null);
@@ -203,30 +235,17 @@ export function AuthPage() {
                 }
               }}
             >
-              <LogOut size={18} aria-hidden="true" />
+              <LogOut size={17} aria-hidden="true" />
               <span>{t('auth.signOutButton')}</span>
             </PillButton>
           </div>
 
-          {errorMsg && (
-            <div className="notice-box error mt-4" role="alert">
-              <AlertCircle size={18} aria-hidden="true" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="notice-box info mt-4" role="status">
-              <CheckCircle2 size={18} aria-hidden="true" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          <div className="mt-6 pt-5 border-t border-[#E5E5E5] dark:border-[#2E2E2E]">
-            <h2 className="text-sm font-bold text-[#DC2626] dark:text-[#F87171]">
+          {/* Contained Danger Zone */}
+          <div className="mt-7 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20 p-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#DC2626] dark:text-[#F87171]">
               {t('auth.deleteAccountTitle')}
             </h2>
-            <p className="mt-1 text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
+            <p className="mt-1 text-xs leading-relaxed text-[#5C5C5C] dark:text-[#A3A3A3]">
               {t('auth.deleteAccountDesc')}
             </p>
             {!confirmDelete ? (
@@ -236,7 +255,7 @@ export function AuthPage() {
                   setErrorMsg(null);
                   setConfirmDelete(true);
                 }}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:underline"
+                className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-red-300 dark:border-red-800 bg-white dark:bg-[#1C1C1C] text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
               >
                 <Trash2 size={14} aria-hidden="true" />
                 <span>{t('auth.deleteAccountButton')}</span>
@@ -260,7 +279,7 @@ export function AuthPage() {
                       setDeleting(false);
                     }
                   }}
-                  className="w-full py-2.5 px-4 rounded-full bg-[#DC2626] text-white text-xs font-bold hover:bg-[#B91C1C] disabled:opacity-60"
+                  className="w-full py-2.5 px-4 rounded-full bg-[#DC2626] text-white text-xs font-bold hover:bg-[#B91C1C] disabled:opacity-60 cursor-pointer"
                 >
                   {deleting
                     ? t('auth.deletingAccount')
