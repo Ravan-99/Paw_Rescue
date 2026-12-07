@@ -1,170 +1,257 @@
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { motion, useReducedMotion, type PanInfo } from 'framer-motion';
-import { ArrowLeft, ChevronUp, LogIn, PawPrint } from 'lucide-react';
-import { LanguageToggle } from '../components/ui';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Camera, PawPrint, X } from 'lucide-react';
 import { SPRING_SNAPPY } from '../components/motion/motionPresets';
 import { markWelcomeSeen } from '../lib/navigation';
+import { cn } from '../lib/cn';
+
+type LegalDocType = 'terms' | 'privacy' | null;
 
 export function WelcomePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
+  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocType>(null);
+  const isBangla = i18n.language.startsWith('bn');
 
-  function goToReport() {
+  useEffect(() => {
+    if (!activeLegalDoc) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setActiveLegalDoc(null);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeLegalDoc]);
+
+  function setLanguage(lang: 'en' | 'bn') {
+    void i18n.changeLanguage(lang);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+    }
+  }
+
+  function handleReportClick() {
     markWelcomeSeen();
     navigate('/report');
   }
 
-  function goToHome() {
-    markWelcomeSeen();
-    navigate('/home');
-  }
-
-  function handleSwipeEnd(
-    _event: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo,
-  ) {
-    if (info.offset.y <= -42) {
-      goToReport();
-    }
-  }
-
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#0F0F0F] text-white flex flex-col justify-between">
-      {/* Full-bleed atmospheric Dhaka street dog photo */}
-      <motion.img
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#0F0F0F] text-white flex items-stretch justify-center md:py-6 md:px-4">
+      {/* Desktop backdrop: blurred/darkened full-bleed version of the photo */}
+      <img
         src="/images/welcome-dhaka-dog.jpg"
         alt=""
         aria-hidden="true"
-        initial={prefersReducedMotion ? undefined : { scale: 1.07, opacity: 0.7 }}
-        animate={prefersReducedMotion ? undefined : { scale: 1, opacity: 0.9 }}
-        transition={{ duration: 1.2, ease: 'easeOut' }}
-        className="absolute inset-0 w-full h-full object-cover object-center"
+        className="hidden md:block absolute inset-0 w-full h-full object-cover object-center scale-110 blur-xl brightness-[0.32]"
       />
-
-      {/* Cinematic vignette & yellow-accent road glow */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-b from-[#0F0F0F]/85 via-[#0F0F0F]/55 to-[#0F0F0F]/95"
+        className="hidden md:block absolute inset-0 bg-[#0F0F0F]/45"
       />
 
-      {/* Top bar */}
-      <header className="relative z-10 flex items-center justify-between gap-3 px-5 pt-5 max-w-2xl w-full mx-auto">
-        <Link
-          to="/home"
-          onClick={markWelcomeSeen}
-          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold text-white hover:bg-white/20 transition-colors"
-        >
-          <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
-          <PawPrint size={16} strokeWidth={2} className="text-[#FFD60A]" aria-hidden="true" />
-          <span>PawRescue</span>
-        </Link>
+      {/* Centered phone-width column on >= 768px; full-bleed on mobile */}
+      <div className="relative z-10 w-full md:max-w-[420px] min-h-screen md:min-h-[760px] md:max-h-[860px] flex flex-col justify-between overflow-hidden bg-[#0F0F0F] md:rounded-[32px] md:border md:border-white/15 md:shadow-2xl">
+        {/* Sharp foreground dog-in-Dhaka-alley photo */}
+        <motion.img
+          src="/images/welcome-dhaka-dog.jpg"
+          alt=""
+          aria-hidden="true"
+          initial={prefersReducedMotion ? undefined : { scale: 1.05, opacity: 0.85 }}
+          animate={prefersReducedMotion ? undefined : { scale: 1, opacity: 1 }}
+          transition={{ duration: 0.9, ease: 'easeOut' }}
+          className="absolute inset-0 w-full h-full object-cover object-[center_45%]"
+        />
 
-        <LanguageToggle />
-      </header>
+        {/* Top gradient scrim only — keeps middle ~40% uncovered */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[36%] bg-gradient-to-b from-[#0F0F0F]/90 via-[#0F0F0F]/55 to-transparent"
+        />
 
-      {/* Center hero typography */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-between px-6 pt-4 pb-6 max-w-md w-full mx-auto text-center">
-        <motion.div
-          initial={prefersReducedMotion ? undefined : { opacity: 0, y: 20 }}
-          animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{ ...SPRING_SNAPPY, delay: 0.1 }}
-          className="space-y-3 mt-2"
-        >
-          <h1 className="heading-display text-4xl sm:text-5xl leading-[1.05] text-white">
-            {t('welcome.headline')}
-          </h1>
-          <p className="text-sm sm:text-base text-neutral-300 max-w-xs mx-auto">
-            {t('welcome.subtitle')}
-          </p>
-          <p className="text-base sm:text-lg font-bold text-[#FFD60A]">
-            {t('welcome.banglaLine')}
-          </p>
-        </motion.div>
+        {/* Bottom gradient scrim only — keeps middle ~40% uncovered */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-[#0F0F0F]/95 via-[#0F0F0F]/75 to-transparent"
+        />
 
-        {/* Triply-inspired vertical glass track + pulsing chevrons + yellow REPORT orb */}
-        <motion.div
-          initial={prefersReducedMotion ? undefined : { opacity: 0, y: 26 }}
-          animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{ ...SPRING_SNAPPY, delay: 0.25 }}
-          className="flex flex-col items-center gap-4 mt-auto mb-4"
-        >
-          <div className="relative flex flex-col items-center justify-end w-24 h-44 rounded-full p-2 bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl">
-            {/* Animated upward chevrons */}
+        {/* Top bar + Headline */}
+        <header className="relative z-10 px-5 pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <Link
+              to="/home"
+              onClick={markWelcomeSeen}
+              className="inline-flex items-center gap-2 min-h-[44px] py-1 pr-2 rounded-full text-sm font-extrabold tracking-tight text-white hover:text-[#FFD60A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]"
+            >
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#FFD60A] text-[#0F0F0F]">
+                <PawPrint size={16} strokeWidth={2.2} aria-hidden="true" />
+              </span>
+              <span>PawRescue</span>
+            </Link>
+
             <div
-              aria-hidden="true"
-              className="flex flex-col items-center mb-3 -space-y-2.5 text-white/80"
+              role="group"
+              aria-label={t('language.groupLabel')}
+              className="inline-flex items-center gap-1 rounded-full bg-black/55 border border-white/25 p-1 backdrop-blur-sm"
             >
-              {[0, 1, 2].map((idx) => (
-                <motion.span
-                  key={idx}
-                  animate={
-                    prefersReducedMotion
-                      ? undefined
-                      : { opacity: [0.25, 1, 0.25], y: [2, -2, 2] }
-                  }
-                  transition={{
-                    duration: 1.5,
-                    repeat: Infinity,
-                    delay: (2 - idx) * 0.2,
-                  }}
-                >
-                  <ChevronUp size={18} strokeWidth={2.2} />
-                </motion.span>
-              ))}
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                aria-pressed={!isBangla}
+                aria-label={t('language.switchToEn')}
+                className={cn(
+                  'min-h-[34px] px-3 rounded-full text-xs font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]',
+                  !isBangla
+                    ? 'bg-[#FFD60A] text-[#0F0F0F]'
+                    : 'text-white hover:text-[#FFD60A]',
+                )}
+              >
+                {t('language.en')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('bn')}
+                aria-pressed={isBangla}
+                aria-label={t('language.switchToBn')}
+                className={cn(
+                  'min-h-[34px] px-3 rounded-full text-xs font-extrabold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]',
+                  isBangla
+                    ? 'bg-[#FFD60A] text-[#0F0F0F]'
+                    : 'text-white hover:text-[#FFD60A]',
+                )}
+              >
+                {t('language.bn')}
+              </button>
             </div>
-
-            <motion.button
-              type="button"
-              drag={prefersReducedMotion ? false : 'y'}
-              dragConstraints={{ top: -72, bottom: 0 }}
-              dragElastic={0.12}
-              onDragEnd={handleSwipeEnd}
-              whileHover={prefersReducedMotion ? undefined : { scale: 1.05 }}
-              whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
-              onClick={goToReport}
-              aria-label={t('welcome.reportButton')}
-              className="w-20 h-20 rounded-full bg-[#FFD60A] text-[#0F0F0F] font-extrabold text-sm tracking-tight shadow-[0_0_32px_rgba(255,214,10,0.45)] flex items-center justify-center cursor-pointer border-4 border-white/25 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFD60A]"
-            >
-              {t('welcome.reportButton')}
-            </motion.button>
           </div>
 
-          <span className="text-xs font-medium text-neutral-300">
-            {t('welcome.swipeHint')}
-          </span>
+          <motion.div
+            initial={prefersReducedMotion ? undefined : { opacity: 0, y: 14 }}
+            animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ ...SPRING_SNAPPY, delay: 0.08 }}
+            className="mt-5 text-left"
+          >
+            <h1 className="heading-display text-[32px] sm:text-[36px] font-extrabold leading-[1.08] tracking-tight text-white">
+              {t('welcome.headline')}
+            </h1>
+            <p className="mt-2.5 text-[15px] leading-snug text-neutral-100 max-w-[34ch]">
+              {t('welcome.subtitle')}
+            </p>
+          </motion.div>
+        </header>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+        {/* Empty middle spacer (~40% viewport) so the dog stays fully visible */}
+        <div className="flex-1 min-h-[36vh]" aria-hidden="true" />
+
+        {/* Bottom action stack (max 3 items, pill, min-h 56px) + readable footer */}
+        <main className="relative z-10 px-5 pb-6">
+          <motion.div
+            initial={prefersReducedMotion ? undefined : { opacity: 0, y: 16 }}
+            animate={prefersReducedMotion ? undefined : { opacity: 1, y: 0 }}
+            transition={{ ...SPRING_SNAPPY, delay: 0.16 }}
+            className="flex flex-col gap-3"
+          >
             <button
               type="button"
-              onClick={goToHome}
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white text-[#0F0F0F] hover:bg-neutral-200 text-xs font-bold transition-colors cursor-pointer"
+              onClick={handleReportClick}
+              className="w-full min-h-[56px] px-6 rounded-full bg-[#FFD60A] text-[#0F0F0F] hover:bg-[#ffe03d] active:scale-[0.99] font-extrabold text-base tracking-tight flex items-center justify-center gap-2.5 shadow-lg transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFD60A]"
             >
-              {t('welcome.getStarted')}
+              <Camera size={20} strokeWidth={2.2} aria-hidden="true" />
+              <span>{t('welcome.reportAnimal')}</span>
             </button>
-            <Link
-              to="/map"
-              onClick={markWelcomeSeen}
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 transition-colors"
-            >
-              {t('welcome.exploreMap')}
-            </Link>
+
             <Link
               to="/auth?mode=signup&role=volunteer"
               onClick={markWelcomeSeen}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#FFD60A] border border-[#FFD60A]/30 transition-colors"
+              className="w-full min-h-[56px] px-6 rounded-full border border-white/50 bg-black/35 hover:bg-white/15 text-white font-bold text-base flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FFD60A]"
             >
-              <LogIn size={14} aria-hidden="true" />
-              <span>{t('welcome.signInVolunteer')}</span>
+              {t('welcome.volunteerCta')}
             </Link>
-          </div>
-        </motion.div>
 
-        <p className="text-[11px] text-neutral-400 max-w-xs leading-relaxed">
-          {t('welcome.termsNotice')}
-        </p>
-      </main>
+            <Link
+              to="/map"
+              onClick={markWelcomeSeen}
+              className="w-full min-h-[56px] px-6 rounded-full text-white hover:text-[#FFD60A] font-semibold text-[15px] flex items-center justify-center underline underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]"
+            >
+              {t('welcome.browseMap')}
+            </Link>
+          </motion.div>
+
+          <footer className="mt-2 text-center">
+            <p className="text-[13px] leading-relaxed text-neutral-200">
+              {t('welcome.termsPrefix')}{' '}
+              <button
+                type="button"
+                onClick={() => setActiveLegalDoc('terms')}
+                className="font-semibold text-white underline underline-offset-2 hover:text-[#FFD60A] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]"
+              >
+                {t('welcome.termsLink')}
+              </button>{' '}
+              {t('welcome.termsAnd')}{' '}
+              <button
+                type="button"
+                onClick={() => setActiveLegalDoc('privacy')}
+                className="font-semibold text-white underline underline-offset-2 hover:text-[#FFD60A] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFD60A]"
+              >
+                {t('welcome.privacyLink')}
+              </button>
+              .
+            </p>
+          </footer>
+        </main>
+      </div>
+
+      {/* Terms / Privacy modal */}
+      {activeLegalDoc && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="welcome-legal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setActiveLegalDoc(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-[#181818] border border-white/20 p-6 text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="welcome-legal-title"
+                className="text-lg font-extrabold text-[#FFD60A]"
+              >
+                {activeLegalDoc === 'terms'
+                  ? t('welcome.termsTitle')
+                  : t('welcome.privacyTitle')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveLegalDoc(null)}
+                aria-label={t('welcome.closeModal')}
+                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-neutral-200">
+              {activeLegalDoc === 'terms'
+                ? t('welcome.termsBody')
+                : t('welcome.privacyBody')}
+            </p>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveLegalDoc(null)}
+                className="min-h-[44px] px-5 rounded-full bg-[#FFD60A] text-[#0F0F0F] font-bold text-sm cursor-pointer hover:bg-[#ffe03d]"
+              >
+                {t('welcome.closeModal')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

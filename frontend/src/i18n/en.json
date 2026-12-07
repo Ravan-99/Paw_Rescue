@@ -134,14 +134,19 @@
   },
   "welcome": {
     "headline": "See it. Report it. Save a life.",
-    "subtitle": "PawRescue connects street animals with verified volunteers near you.",
-    "banglaLine": "এক ছবিতেই বাঁচান একটি প্রাণ",
-    "reportButton": "REPORT",
-    "getStarted": "Continue as Citizen",
-    "signInVolunteer": "Sign In / Volunteer",
-    "swipeHint": "Tap or swipe up to report",
-    "exploreMap": "Or browse the live map",
-    "termsNotice": "By continuing, you agree to our Terms and Privacy Policy."
+    "subtitle": "Connect injured street animals with verified volunteers nearby.",
+    "reportAnimal": "Report an animal",
+    "volunteerCta": "I'm a volunteer",
+    "browseMap": "Browse live map",
+    "termsPrefix": "By continuing, you agree to our",
+    "termsLink": "Terms",
+    "termsAnd": "and",
+    "privacyLink": "Privacy Policy",
+    "termsTitle": "Terms of Use",
+    "termsBody": "PawRescue is a community prototype for reporting street animals in need. Only submit genuine rescue reports and follow local safety guidance when approaching animals.",
+    "privacyTitle": "Privacy Policy",
+    "privacyBody": "Public map pins are coarsened to ~300–500 m to protect animal and reporter locations. Exact coordinates are shared only with verified volunteers responding to a case. Uploaded photos may be processed by the configured AI triage service.",
+    "closeModal": "Close"
   },
   "report": {
     "title": "Report an Animal",

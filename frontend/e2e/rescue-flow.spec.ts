@@ -57,7 +57,7 @@ test.describe('PawRescue End-to-End Flows', () => {
     await page.goto('/');
     await expect(page.getByText('See it. Report it. Save a life.')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Continue as Citizen' }).click();
+    await page.getByRole('link', { name: 'PawRescue' }).click();
     await expect(page).toHaveURL(/\/home$/);
 
     // Returning visit on '/' skips splash cleanly

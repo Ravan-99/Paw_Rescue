@@ -27,9 +27,14 @@ describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
         name: /see it\. report it\. save a life\./i,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /continue as citizen/i }),
+      screen.getByRole('button', { name: /report an animal/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /i'm a volunteer/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /browse live map/i }),
     ).toBeInTheDocument();
   });
 
@@ -80,7 +85,9 @@ describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
         name: /see it\. report it\. save a life\./i,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /report an animal/i }),
+    ).toBeInTheDocument();
   });
 
   it('toggles language between EN and বাংলা', async () => {
