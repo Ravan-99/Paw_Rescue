@@ -359,8 +359,9 @@ describe('Realtime integration on MapPage and ReportPage', () => {
     renderWithAuth(<ReportPage />);
 
     fireEvent.click(screen.getByRole('button', { name: /use my gps/i }));
+    fireEvent.click(screen.getByRole('button', { name: /04 review & ai brief/i }));
     fireEvent.click(
-      screen.getByRole('button', { name: /submit rescue report/i }),
+      await screen.findByRole('button', { name: /submit rescue report/i }),
     );
 
     expect(await screen.findByTestId('latest-report-status')).toHaveTextContent(

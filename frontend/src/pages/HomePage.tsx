@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -20,12 +21,53 @@ import {
   PillButton,
   SeverityChip,
 } from '../components/ui';
+import type { SeverityLevel } from '../design/tokens';
 import { DEMO_MOCK_CASES, DEMO_MOCK_STATS } from '../data/mockCases';
+import { fetchPublicReports, type PublicReportSummary } from '../lib/api';
+
+function getSeverityLevel(value: number | null | undefined): SeverityLevel {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'moderate';
+  if (value >= 0.85) return 'critical';
+  if (value >= 0.65) return 'high';
+  if (value >= 0.35) return 'moderate';
+  return 'low';
+}
 
 export function HomePage() {
   const { t, i18n } = useTranslation();
   const prefersReducedMotion = useReducedMotion();
   const isBangla = i18n.language.startsWith('bn');
+
+  const [liveReports, setLiveReports] = useState<PublicReportSummary[] | null>(
+    null,
+  );
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [isDemoFallback, setIsDemoFallback] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicReports(undefined, 1, 20)
+      .then((res) => {
+        if (!active) return;
+        setLiveReports(res.items ?? []);
+        setTotalCount(res.total ?? (res.items ?? []).length);
+        setIsDemoFallback(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setIsDemoFallback(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const rescuedLiveCount = (liveReports ?? []).filter(
+    (r) => r.status === 'Rescued',
+  ).length;
+  const pendingLiveCount = (liveReports ?? []).filter(
+    (r) => r.status === 'Pending',
+  ).length;
 
   const steps = [
     {
@@ -71,7 +113,13 @@ export function HomePage() {
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#16A34A] opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-[#16A34A]" />
               </span>
-              <span>{t('home.badge')}</span>
+              <span>
+                {isDemoFallback
+                  ? t('home.badgeDemo')
+                  : totalCount !== null
+                    ? t('home.badgeLive', { count: totalCount })
+                    : t('home.badge')}
+              </span>
             </div>
 
             <h1 className="heading-display text-4xl sm:text-5xl lg:text-[64px] leading-[1.03] text-[#0F0F0F] dark:text-white">
@@ -207,7 +255,9 @@ export function HomePage() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
             <div>
               <p className="heading-display text-3xl sm:text-4xl text-[#0F0F0F] dark:text-[#FFD60A]">
-                <CountUpNumber target={DEMO_MOCK_STATS.reported} />
+                <CountUpNumber
+                  target={isDemoFallback ? DEMO_MOCK_STATS.reported : (totalCount ?? 0)}
+                />
               </p>
               <p className="text-xs sm:text-sm font-medium text-[#5C5C5C] dark:text-[#A3A3A3] mt-1">
                 {t('home.stats.reported')}
@@ -215,7 +265,9 @@ export function HomePage() {
             </div>
             <div>
               <p className="heading-display text-3xl sm:text-4xl text-[#0F766E] dark:text-[#5EEAD4]">
-                <CountUpNumber target={DEMO_MOCK_STATS.rescued} />
+                <CountUpNumber
+                  target={isDemoFallback ? DEMO_MOCK_STATS.rescued : rescuedLiveCount}
+                />
               </p>
               <p className="text-xs sm:text-sm font-medium text-[#5C5C5C] dark:text-[#A3A3A3] mt-1">
                 {t('home.stats.rescued')}
@@ -223,10 +275,12 @@ export function HomePage() {
             </div>
             <div>
               <p className="heading-display text-3xl sm:text-4xl text-[#0F0F0F] dark:text-white">
-                <CountUpNumber target={DEMO_MOCK_STATS.volunteers} />
+                <CountUpNumber
+                  target={isDemoFallback ? DEMO_MOCK_STATS.volunteers : pendingLiveCount}
+                />
               </p>
               <p className="text-xs sm:text-sm font-medium text-[#5C5C5C] dark:text-[#A3A3A3] mt-1">
-                {t('home.stats.volunteers')}
+                {isDemoFallback ? t('home.stats.volunteers') : t('admin.stats.pending')}
               </p>
             </div>
             <div>
@@ -241,9 +295,13 @@ export function HomePage() {
               </p>
             </div>
           </div>
-          <p className="text-[11px] text-[#5C5C5C] dark:text-[#A3A3A3] mt-4 text-right">
-            {t('home.stats.caption')}
-          </p>
+          {isDemoFallback && (
+            <div className="flex justify-end mt-4">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
+                {t('home.demoBadge')}
+              </span>
+            </div>
+          )}
         </div>
       </ScrollReveal>
 
@@ -369,38 +427,79 @@ export function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {DEMO_MOCK_CASES.map((item, idx) => (
-            <ScrollReveal key={item.id} delay={idx * 0.08}>
-              <article className="h-full rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] overflow-hidden shadow-sm hover:shadow-lg transition-shadow">
-                <div className="relative h-44 bg-[#0F0F0F]">
-                  <img
-                    src={item.imageUrl}
-                    alt={isBangla ? item.titleBn : item.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute top-3 left-3">
-                    <SeverityChip severity={item.severity} />
-                  </div>
-                </div>
-                <div className="p-5 space-y-2">
-                  <h3 className="heading-display text-lg text-[#0F0F0F] dark:text-white">
-                    {isBangla ? item.titleBn : item.title}
-                  </h3>
-                  <p className="text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
-                    {isBangla ? item.locationBn : item.location} · {item.distanceKm} km ·{' '}
-                    {isBangla ? item.timeAgoBn : item.timeAgo}
-                  </p>
-                  <p className="text-xs font-semibold text-[#0F0F0F] dark:text-[#FFD60A]">
-                    {t('home.urgent.priorityLabel', {
-                      score: item.priorityScore.toFixed(2),
-                      confidence: Math.round(item.aiConfidence * 100),
-                    })}
-                  </p>
-                </div>
-              </article>
-            </ScrollReveal>
-          ))}
+          {!isDemoFallback && liveReports && liveReports.length > 0
+            ? liveReports.slice(0, 3).map((item, idx) => (
+                <ScrollReveal key={item.id} delay={idx * 0.08}>
+                  <Link
+                    to={`/track/${item.id}`}
+                    className="block h-full rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] overflow-hidden shadow-sm hover:shadow-lg transition-shadow"
+                  >
+                    <div className="p-5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <SeverityChip severity={getSeverityLevel(item.severity)} />
+                        <span className="text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
+                          {item.status}
+                        </span>
+                      </div>
+                      <h3 className="heading-display text-lg text-[#0F0F0F] dark:text-white capitalize">
+                        {(item.species || t('report.aiUnknown')) +
+                          ' · ' +
+                          t(`report.conditions.${item.condition}`, {
+                            defaultValue: item.condition,
+                          })}
+                      </h3>
+                      <p className="text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
+                        {item.address_label ??
+                          `${item.coarse_location.lat.toFixed(3)}, ${item.coarse_location.lng.toFixed(3)}`}
+                      </p>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A] pt-1">
+                        <span>{t('home.urgent.trackCase')}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </span>
+                    </div>
+                  </Link>
+                </ScrollReveal>
+              ))
+            : DEMO_MOCK_CASES.map((item, idx) => (
+                <ScrollReveal key={item.id} delay={idx * 0.08}>
+                  <Link
+                    to="/map"
+                    className="block h-full rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] overflow-hidden shadow-sm hover:shadow-lg transition-shadow"
+                  >
+                    <div className="relative h-44 bg-[#0F0F0F]">
+                      <img
+                        src={item.imageUrl}
+                        alt={isBangla ? item.titleBn : item.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-3 left-3 flex items-center gap-2">
+                        <SeverityChip severity={item.severity} />
+                        {isDemoFallback && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">
+                            {t('home.demoBadge')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-5 space-y-2">
+                      <h3 className="heading-display text-lg text-[#0F0F0F] dark:text-white">
+                        {isBangla ? item.titleBn : item.title}
+                      </h3>
+                      <p className="text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
+                        {isBangla ? item.locationBn : item.location} · {item.distanceKm} km ·{' '}
+                        {isBangla ? item.timeAgoBn : item.timeAgo}
+                      </p>
+                      <p className="text-xs font-semibold text-[#0F0F0F] dark:text-[#FFD60A]">
+                        {t('home.urgent.priorityLabel', {
+                          score: item.priorityScore.toFixed(2),
+                          confidence: Math.round(item.aiConfidence * 100),
+                        })}
+                      </p>
+                    </div>
+                  </Link>
+                </ScrollReveal>
+              ))}
         </div>
       </section>
 

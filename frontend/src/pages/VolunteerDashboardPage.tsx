@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
+  ArrowRight,
+  Bell,
   CheckCircle2,
   GitMerge,
   HeartHandshake,
   Info,
   MapPin,
+  Navigation,
+  Power,
   RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
@@ -23,6 +27,8 @@ import {
 } from '../components/ui';
 import type { SeverityLevel } from '../design/tokens';
 import { useAuth } from '../context/useAuth';
+import { useRealtimeReports } from '../hooks/useRealtimeReports';
+import { useUiStore } from '../stores/uiStore';
 import {
   acceptReport,
   confirmDuplicate,
@@ -30,6 +36,7 @@ import {
   registerVolunteer,
   submitAiFeedback,
   updateReportStatus,
+  updateVolunteerAvailability,
   type AIFeedbackField,
   type ConditionType,
   type DuplicateAction,
@@ -59,7 +66,15 @@ function getSeverityLevel(value: number | null | undefined): SeverityLevel {
 
 export function VolunteerDashboardPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { user, session, role, isVolunteerOrAbove } = useAuth();
+  const addToast = useUiStore((s) => s.addToast);
+
+  // Availability & live alert state
+  const [isOnDuty, setIsOnDuty] = useState(true);
+  const [shareLocation, setShareLocation] = useState(true);
+  const [updatingAvailability, setUpdatingAvailability] = useState(false);
+  const [liveAlertReportId, setLiveAlertReportId] = useState<string | null>(null);
 
   // Registration state (for public_user / unverified)
   const [regRole, setRegRole] = useState<'volunteer' | 'organization'>('volunteer');
@@ -142,6 +157,68 @@ export function VolunteerDashboardPage() {
     // Initial load when verified volunteer opens dashboard
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVolunteerOrAbove]);
+
+  useRealtimeReports({
+    enabled: isVolunteerOrAbove && isOnDuty,
+    onReportChange: (payload) => {
+      if (
+        payload.eventType === 'INSERT' &&
+        payload.new?.status === 'Pending' &&
+        typeof payload.new.id === 'string'
+      ) {
+        setLiveAlertReportId(payload.new.id);
+        addToast({
+          title: t('volunteer.liveAlertTitle'),
+          description: t('volunteer.liveAlertBody'),
+          variant: 'warning',
+        });
+        const r = Number.parseFloat(radiusKm);
+        void loadNearby(
+          parsedCenter.lat,
+          parsedCenter.lng,
+          Number.isFinite(r) && r > 0 ? r : 10,
+        );
+      }
+    },
+  });
+
+  async function handleToggleOnDuty() {
+    const next = !isOnDuty;
+    setIsOnDuty(next);
+    setUpdatingAvailability(true);
+    try {
+      await updateVolunteerAvailability(session?.access_token, {
+        is_on_duty: next,
+        share_location: shareLocation,
+        lat: shareLocation ? parsedCenter.lat : undefined,
+        lng: shareLocation ? parsedCenter.lng : undefined,
+      });
+      setActionMessage(t('volunteer.availabilityUpdated'));
+    } catch {
+      setQueueError(t('volunteer.availabilityError'));
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  }
+
+  async function handleToggleShareLocation() {
+    const next = !shareLocation;
+    setShareLocation(next);
+    setUpdatingAvailability(true);
+    try {
+      await updateVolunteerAvailability(session?.access_token, {
+        is_on_duty: isOnDuty,
+        share_location: next,
+        lat: next ? parsedCenter.lat : undefined,
+        lng: next ? parsedCenter.lng : undefined,
+      });
+      setActionMessage(t('volunteer.availabilityUpdated'));
+    } catch {
+      setQueueError(t('volunteer.availabilityError'));
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  }
 
   function handleUseMyGps() {
     setGpsError(null);
@@ -499,10 +576,11 @@ export function VolunteerDashboardPage() {
       </section>
 
       {!isVolunteerOrAbove ? (
-        <section
-          className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
-          aria-labelledby="volunteer-register-heading"
-        >
+        user ? (
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+            aria-labelledby="volunteer-register-heading"
+          >
           <h2
             id="volunteer-register-heading"
             className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
@@ -599,8 +677,82 @@ export function VolunteerDashboardPage() {
             </PillButton>
           </form>
         </section>
+        ) : null
       ) : (
         <>
+          {/* On-Duty & Location Sharing + Quick Nav */}
+          <section className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-5 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isOnDuty}
+                disabled={updatingAvailability}
+                onClick={() => void handleToggleOnDuty()}
+                className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  isOnDuty
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#F4F4F4] dark:bg-[#262626] text-[#5C5C5C] dark:text-[#A3A3A3]'
+                }`}
+              >
+                <Power size={15} aria-hidden="true" />
+                <span>
+                  {isOnDuty
+                    ? t('volunteer.onDutyLabel')
+                    : t('volunteer.offDutyLabel')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shareLocation}
+                disabled={updatingAvailability}
+                onClick={() => void handleToggleShareLocation()}
+                className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  shareLocation
+                    ? 'bg-[#FFD60A] text-[#0F0F0F]'
+                    : 'bg-[#F4F4F4] dark:bg-[#262626] text-[#5C5C5C] dark:text-[#A3A3A3]'
+                }`}
+              >
+                <Navigation size={15} aria-hidden="true" />
+                <span>{t('volunteer.shareLocationLabel')}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/my-cases">
+                <PillButton variant="white" size="sm">
+                  {t('volunteer.myCasesLink')}
+                </PillButton>
+              </Link>
+              {role === 'admin' && (
+                <Link to="/admin">
+                  <PillButton variant="black" size="sm">
+                    {t('volunteer.adminLink')}
+                  </PillButton>
+                </Link>
+              )}
+            </div>
+          </section>
+
+          {liveAlertReportId && (
+            <div
+              role="status"
+              className="rounded-2xl bg-[#FFF7CC] dark:bg-[#451A03] border border-[#FFD60A] p-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 text-xs font-bold text-[#0F0F0F] dark:text-[#FCD34D]">
+                <Bell size={16} aria-hidden="true" />
+                <span>{t('volunteer.liveAlertTitle')}</span>
+              </div>
+              <Link to={`/cases/${liveAlertReportId}`}>
+                <PillButton variant="yellow" size="sm">
+                  <span>{t('volunteer.viewCase')}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </PillButton>
+              </Link>
+            </div>
+          )}
           <section
             className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm space-y-4"
             aria-labelledby="nearby-controls-heading"
@@ -685,6 +837,7 @@ export function VolunteerDashboardPage() {
               <LeafletMap
                 center={parsedCenter}
                 markers={markers}
+                onMarkerClick={(markerId) => navigate(`/cases/${markerId}`)}
                 ariaLabel={t('volunteer.mapAriaLabel')}
                 height="320px"
               />
@@ -746,6 +899,11 @@ export function VolunteerDashboardPage() {
                           </strong>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                          {report.escalated_at && (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] text-xs font-bold">
+                              {t('volunteer.escalatedBadge')}
+                            </span>
+                          )}
                           <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0F0F0F] text-white dark:bg-white dark:text-[#0F0F0F] text-xs font-bold">
                             {report.status}
                           </span>
@@ -841,6 +999,13 @@ export function VolunteerDashboardPage() {
                             ? t('volunteer.aiOverrideClose')
                             : t('volunteer.aiOverrideToggle')}
                         </PillButton>
+
+                        <Link to={`/cases/${report.id}`}>
+                          <PillButton type="button" variant="yellow" size="sm">
+                            <span>{t('volunteer.openCaseDetail')}</span>
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </PillButton>
+                        </Link>
                       </div>
 
                       {(report.status === 'Accepted' ||

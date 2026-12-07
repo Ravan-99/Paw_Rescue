@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import confetti from 'canvas-confetti';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Camera,
   CheckCircle2,
   MapPin,
@@ -81,7 +84,7 @@ function formatPercent(value: number | null | undefined): string {
 }
 
 export function ReportPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session, user } = useAuth();
   const theme = useUiStore((s) => s.theme);
   const prefersReducedMotion = useReducedMotion();
@@ -102,9 +105,12 @@ export function ReportPage() {
     () => getQueuedReports().length,
   );
 
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [species, setSpecies] = useState('');
   const [condition, setCondition] = useState<ConditionType>('injured');
   const [description, setDescription] = useState('');
   const descriptionBeforeVoiceRef = useRef('');
+  const [isAnalyzingAi, setIsAnalyzingAi] = useState(false);
 
   const [latInput, setLatInput] = useState('');
   const [lngInput, setLngInput] = useState('');
@@ -250,6 +256,7 @@ export function ReportPage() {
     setCompressedFile(null);
     setOriginalSize(null);
     setImageError(null);
+    setAiSuggestion(null);
     setIsCompressing(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -408,6 +415,7 @@ export function ReportPage() {
     }
 
     const payload = {
+      ...(species.trim() ? { species: species.trim() } : {}),
       condition,
       description: description.trim() || undefined,
       location: { lat, lng },
@@ -439,7 +447,7 @@ export function ReportPage() {
       const accessToken = session?.access_token;
       const apiBaseUrl = getApiBaseUrl();
       let storagePath: string | undefined;
-      let preTriage: AITriageSuggestion | null = null;
+      let preTriage: AITriageSuggestion | null = aiSuggestion;
 
       if (compressedFile) {
         storagePath = await uploadReportImage(compressedFile, user?.id);
@@ -447,19 +455,21 @@ export function ReportPage() {
           setFormError(t('report.uploadFailed'));
           return;
         }
-        try {
-          preTriage = await runAiTriage({
-            image: compressedFile,
-            lat,
-            lng,
-            accessToken,
-            apiBaseUrl,
-          });
-        } catch {
-          preTriage = {
-            is_ai_suggestion: true,
-            model_status: 'degraded_manual_triage',
-          };
+        if (!preTriage) {
+          try {
+            preTriage = await runAiTriage({
+              image: compressedFile,
+              lat,
+              lng,
+              accessToken,
+              apiBaseUrl,
+            });
+          } catch {
+            preTriage = {
+              is_ai_suggestion: true,
+              model_status: 'degraded_manual_triage',
+            };
+          }
         }
       }
 
@@ -513,12 +523,53 @@ export function ReportPage() {
     }
   }
 
-  const completedSteps =
-    (compressedFile ? 1 : 0) +
-    (description.trim().length > 0 || condition ? 1 : 0) +
-    (selectedGeoPoint ? 1 : 0) +
-    (submittedReport ? 1 : 0);
-  const progressPct = Math.max(25, Math.min(100, completedSteps * 25));
+  async function handleGoToReviewStep() {
+    setFormError(null);
+    if (isOnline && compressedFile && !aiSuggestion) {
+      setIsAnalyzingAi(true);
+      try {
+        const result = await runAiTriage({
+          image: compressedFile,
+          lat: selectedGeoPoint?.lat,
+          lng: selectedGeoPoint?.lng,
+          accessToken: session?.access_token,
+          apiBaseUrl: getApiBaseUrl(),
+        });
+        setAiSuggestion(result);
+      } catch {
+        setAiSuggestion({
+          is_ai_suggestion: true,
+          model_status: 'degraded_manual_triage',
+        });
+      } finally {
+        setIsAnalyzingAi(false);
+      }
+    }
+    setWizardStep(4);
+  }
+
+  function handleResetWizard() {
+    setSubmittedReport(null);
+    setAiSuggestion(null);
+    setStatusMessage(null);
+    setFormError(null);
+    setSpecies('');
+    setDescription('');
+    setCompressedFile(null);
+    setPreviewUrl(null);
+    setWizardStep(1);
+  }
+
+  const progressPct = Math.round((wizardStep / 4) * 100);
+  const isBangla = i18n.language.startsWith('bn');
+  const aiSummaryText = isBangla
+    ? aiSuggestion?.condition_summary_bn || aiSuggestion?.condition_summary_en
+    : aiSuggestion?.condition_summary_en || aiSuggestion?.condition_summary_bn;
+  const hasSpeciesMismatch = Boolean(
+    species.trim() &&
+      aiSuggestion?.species &&
+      species.trim().toLowerCase() !== aiSuggestion.species.trim().toLowerCase(),
+  );
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
@@ -579,11 +630,35 @@ export function ReportPage() {
               }
             />
           </div>
-          <div className="grid grid-cols-4 text-[11px] font-bold text-[#5C5C5C] dark:text-[#A3A3A3]">
-            <span className="text-[#0F0F0F] dark:text-white">01 Photo</span>
-            <span className="text-center">02 Details</span>
-            <span className="text-center">03 Location</span>
-            <span className="text-right">04 Submit</span>
+          <div className="grid grid-cols-4 gap-1 text-[11px] font-bold">
+            {(
+              [
+                { step: 1, label: `01 ${t('report.wizard.step1')}` },
+                { step: 2, label: `02 ${t('report.wizard.step2')}` },
+                { step: 3, label: `03 ${t('report.wizard.step3')}` },
+                { step: 4, label: `04 ${t('report.wizard.step4')}` },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.step}
+                type="button"
+                onClick={() => {
+                  if (item.step === 4) {
+                    void handleGoToReviewStep();
+                  } else {
+                    setWizardStep(item.step);
+                  }
+                }}
+                aria-current={wizardStep === item.step ? 'step' : undefined}
+                className={`text-left px-2 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                  wizardStep === item.step
+                    ? 'text-[#0F0F0F] dark:text-white bg-[#FFF7CC] dark:bg-[#262626]'
+                    : 'text-[#5C5C5C] dark:text-[#A3A3A3] hover:text-[#0F0F0F] dark:hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -628,7 +703,7 @@ export function ReportPage() {
 
         <form onSubmit={handleSubmit} noValidate className="space-y-7 pt-2">
           {/* STEP 01: Camera-First Photo Dropzone */}
-          <div className="space-y-3">
+          <div className={wizardStep === 1 ? 'space-y-4' : 'hidden'}>
             <div className="flex items-center justify-between">
               <label
                 htmlFor="report-photo"
@@ -715,10 +790,39 @@ export function ReportPage() {
                 <span>{imageError}</span>
               </div>
             )}
+
+            <div className="flex justify-end pt-2">
+              <PillButton
+                type="button"
+                variant="yellow"
+                onClick={() => setWizardStep(2)}
+                disabled={isCompressing}
+              >
+                <span>{t('report.wizard.next')}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </PillButton>
+            </div>
           </div>
 
-          {/* STEP 02: Condition Chips & Voice Notes */}
-          <div className="space-y-4">
+          {/* STEP 03: Details & Voice */}
+          <div className={wizardStep === 3 ? 'space-y-4' : 'hidden'}>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="report-species"
+                className="block text-sm font-bold text-[#0F0F0F] dark:text-white"
+              >
+                {t('report.wizard.speciesLabel')}
+              </label>
+              <input
+                id="report-species"
+                type="text"
+                value={species}
+                onChange={(e) => setSpecies(e.target.value)}
+                placeholder={t('report.wizard.speciesPlaceholder')}
+                maxLength={60}
+                className="w-full min-h-[44px] rounded-full bg-[#F4F4F4] dark:bg-[#262626] border border-[#E5E5E5] dark:border-[#3A3A3A] px-4 text-sm text-[#0F0F0F] dark:text-white placeholder:text-[#5C5C5C] dark:placeholder:text-[#A3A3A3] focus:outline-2 focus:outline-[#FFD60A]"
+              />
+            </div>
             <div className="space-y-2.5">
               <label
                 htmlFor="report-condition"
@@ -837,10 +941,35 @@ export function ReportPage() {
                 </div>
               )}
             </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <PillButton
+                type="button"
+                variant="white"
+                onClick={() => setWizardStep(2)}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>{t('report.wizard.back')}</span>
+              </PillButton>
+
+              <PillButton
+                type="button"
+                variant="yellow"
+                onClick={() => void handleGoToReviewStep()}
+                disabled={isAnalyzingAi}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+                <span>
+                  {isAnalyzingAi
+                    ? t('report.wizard.analyzing')
+                    : t('report.wizard.analyzeWithAi')}
+                </span>
+              </PillButton>
+            </div>
           </div>
 
-          {/* STEP 03: Location Picker */}
-          <div className="space-y-3">
+          {/* STEP 02: Location Picker */}
+          <div className={wizardStep === 2 ? 'space-y-3' : 'hidden'}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-extrabold text-[#0F0F0F] dark:text-white flex items-center gap-2">
                 <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#0F0F0F] text-white dark:bg-[#FFD60A] dark:text-[#0F0F0F] text-xs font-bold">
@@ -970,7 +1099,129 @@ export function ReportPage() {
                 className="w-full min-h-[44px] rounded-full bg-[#F4F4F4] dark:bg-[#262626] border border-[#E5E5E5] dark:border-[#3A3A3A] px-4 text-sm text-[#0F0F0F] dark:text-white placeholder:text-[#5C5C5C] dark:placeholder:text-[#A3A3A3] focus:outline-2 focus:outline-[#FFD60A]"
               />
             </div>
+
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <PillButton
+                type="button"
+                variant="white"
+                onClick={() => setWizardStep(1)}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>{t('report.wizard.back')}</span>
+              </PillButton>
+
+              <PillButton
+                type="button"
+                variant="yellow"
+                onClick={() => setWizardStep(3)}
+              >
+                <span>{t('report.wizard.next')}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </PillButton>
+            </div>
           </div>
+
+          {/* STEP 04: Review & AI Rescue Brief */}
+          {wizardStep === 4 && (
+            <div className="space-y-4 rounded-[24px] bg-[#F7F7F7] dark:bg-[#141414] p-5 border border-[#E5E5E5] dark:border-[#2E2E2E]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold text-[#0F0F0F] dark:text-white flex items-center gap-2">
+                  <Sparkles size={17} className="text-[#FFD60A]" aria-hidden="true" />
+                  <span>{t('report.wizard.aiBriefTitle')}</span>
+                </h2>
+                <span className="px-3 py-1 rounded-full bg-[#FFF7CC] text-[#0F0F0F] text-xs font-bold border border-[#FFD60A]">
+                  {t('report.aiBadge')}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-2xl bg-white dark:bg-[#1C1C1C] p-3.5 border border-[#E5E5E5] dark:border-[#2E2E2E]">
+                  <p className="text-[#5C5C5C] dark:text-[#A3A3A3]">
+                    {t('report.conditionLabel')}
+                  </p>
+                  <p className="font-bold text-[#0F0F0F] dark:text-white mt-0.5">
+                    {species ? `${species} · ` : ''}
+                    {t(`report.conditions.${condition}`)}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-white dark:bg-[#1C1C1C] p-3.5 border border-[#E5E5E5] dark:border-[#2E2E2E]">
+                  <p className="text-[#5C5C5C] dark:text-[#A3A3A3]">
+                    {t('report.locationHeading')}
+                  </p>
+                  <p className="font-bold text-[#0F0F0F] dark:text-white mt-0.5 truncate">
+                    {addressLabel ||
+                      (selectedGeoPoint
+                        ? `${selectedGeoPoint.lat.toFixed(4)}, ${selectedGeoPoint.lng.toFixed(4)}`
+                        : t('report.locationNotPinned'))}
+                  </p>
+                </div>
+              </div>
+
+              {hasSpeciesMismatch && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-2xl bg-[#FEF3C7] dark:bg-[#451A03] text-[#92400E] dark:text-[#FCD34D] p-3.5 text-xs font-semibold"
+                >
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    {t('report.wizard.speciesMismatch', {
+                      aiSpecies: aiSuggestion?.species ?? '',
+                      userSpecies: species,
+                    })}
+                  </span>
+                </div>
+              )}
+
+              {aiSuggestion?.model_status === 'degraded_manual_triage' && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-2xl bg-[#FEF3C7] dark:bg-[#451A03] text-[#92400E] dark:text-[#FCD34D] p-3.5 text-xs font-semibold"
+                >
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p>{t('report.wizard.aiManualNotice')}</p>
+                    <p className="font-normal mt-0.5">{t('report.aiDegradedNotice')}</p>
+                  </div>
+                </div>
+              )}
+
+              {aiSummaryText && (
+                <div className="rounded-2xl bg-white dark:bg-[#1C1C1C] p-3.5 border border-[#E5E5E5] dark:border-[#2E2E2E] space-y-1">
+                  <p className="text-[11px] font-bold uppercase text-[#5C5C5C] dark:text-[#A3A3A3]">
+                    {t('report.wizard.summaryLabel')}
+                  </p>
+                  <p className="text-xs text-[#0F0F0F] dark:text-neutral-200">
+                    {aiSummaryText}
+                  </p>
+                </div>
+              )}
+
+              {aiSuggestion?.equipment_needed &&
+                aiSuggestion.equipment_needed.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase text-[#5C5C5C] dark:text-[#A3A3A3]">
+                      {t('report.wizard.equipmentLabel')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {aiSuggestion.equipment_needed.map((item) => (
+                        <span
+                          key={item}
+                          className="px-2.5 py-1 rounded-full bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] text-xs font-semibold"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {!user && isOnline && (
+                <p className="text-xs text-[#5C5C5C] dark:text-[#A3A3A3]">
+                  {t('report.wizard.signInPrompt')}
+                </p>
+              )}
+            </div>
+          )}
 
           {formError && (
             <div
@@ -993,20 +1244,35 @@ export function ReportPage() {
           )}
 
           {/* STEP 04: Submit */}
-          <PillButton
-            type="submit"
-            variant="yellow"
-            size="lg"
-            fullWidth
-            disabled={isSubmitting || isCompressing}
-          >
-            <Send size={17} strokeWidth={2.2} aria-hidden="true" />
-            {isSubmitting
-              ? t('report.submitting')
-              : isOnline
-                ? t('report.submitOnline')
-                : t('report.submitOffline')}
-          </PillButton>
+          {wizardStep === 4 && (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <PillButton
+                type="button"
+                variant="white"
+                onClick={() => setWizardStep(3)}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>{t('report.wizard.back')}</span>
+              </PillButton>
+
+              <div className="flex-1">
+                <PillButton
+                  type="submit"
+                  variant="yellow"
+                  size="lg"
+                  fullWidth
+                  disabled={isSubmitting || isCompressing}
+                >
+                  <Send size={17} strokeWidth={2.2} aria-hidden="true" />
+                  {isSubmitting
+                    ? t('report.submitting')
+                    : isOnline
+                      ? t('report.submitOnline')
+                      : t('report.submitOffline')}
+                </PillButton>
+              </div>
+            </div>
+          )}
         </form>
       </section>
 
@@ -1051,6 +1317,25 @@ export function ReportPage() {
           </div>
 
           <StatusTimeline currentStatus={submittedReport.status} />
+
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Link to={`/track/${submittedReport.id}`}>
+              <PillButton variant="yellow" size="sm">
+                <span>{t('report.wizard.trackLink')}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </PillButton>
+            </Link>
+            {user && (
+              <Link to="/my-reports">
+                <PillButton variant="white" size="sm">
+                  {t('report.wizard.myReportsLink')}
+                </PillButton>
+              </Link>
+            )}
+            <PillButton variant="white" size="sm" onClick={handleResetWizard}>
+              {t('report.wizard.submitAnother')}
+            </PillButton>
+          </div>
         </section>
       )}
 

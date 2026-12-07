@@ -1,23 +1,52 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { PillButton } from '../components/ui';
+import { getRoleHomePath } from '../lib/navigation';
 import { useAuth } from '../context/useAuth';
 import type { UserRole } from '../context/auth-context';
+import { registerVolunteer } from '../lib/api';
 
 export function AuthPage() {
-  const { t } = useTranslation();
-  const { user, role, isConfigured, signIn, signUp, signOut } = useAuth();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const { user, session, role, isConfigured, signIn, signUp, signOut } = useAuth();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const initialMode =
+    searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const initialRoleParam = searchParams.get('role');
+  const initialRole: Exclude<UserRole, 'admin'> =
+    initialRoleParam === 'volunteer' || initialRoleParam === 'organization'
+      ? initialRoleParam
+      : 'public_user';
+
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [area, setArea] = useState('');
+  const [orgName, setOrgName] = useState('');
+  const [proofNote, setProofNote] = useState('');
   const [selectedRole, setSelectedRole] =
-    useState<Exclude<UserRole, 'admin'>>('public_user');
+    useState<Exclude<UserRole, 'admin'>>(initialRole);
   const [submitting, setSubmitting] = useState(false);
+  const [justAuthenticated, setJustAuthenticated] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const fromPath = (location.state as { from?: string } | null)?.from;
+  const targetDashboard = getRoleHomePath(role, user);
+
+  useEffect(() => {
+    if (!justAuthenticated || !user) return;
+    const destination =
+      fromPath && fromPath !== '/auth' ? fromPath : targetDashboard;
+    navigate(destination, { replace: true });
+  }, [justAuthenticated, user, fromPath, targetDashboard, navigate]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,6 +61,7 @@ export function AuthPage() {
         setErrorMsg(error);
       } else {
         setSuccessMsg(t('auth.authSuccessSignIn'));
+        setJustAuthenticated(true);
       }
     } else {
       const { error } = await signUp(
@@ -43,7 +73,29 @@ export function AuthPage() {
       if (error) {
         setErrorMsg(error);
       } else {
+        if (
+          (selectedRole === 'volunteer' || selectedRole === 'organization') &&
+          session?.access_token
+        ) {
+          try {
+            await registerVolunteer(session.access_token, {
+              role: selectedRole,
+              full_name: fullName.trim(),
+              phone: phone.trim() || undefined,
+              area: area.trim() || undefined,
+              organization_name:
+                selectedRole === 'organization'
+                  ? orgName.trim() || undefined
+                  : undefined,
+              proof_note: proofNote.trim() || undefined,
+              language: i18n.language.startsWith('bn') ? 'bn' : 'en',
+            });
+          } catch {
+            // Volunteer profile can still be completed on /volunteer/pending
+          }
+        }
         setSuccessMsg(t('auth.authSuccessSignUp'));
+        setJustAuthenticated(true);
       }
     }
 
@@ -77,7 +129,14 @@ export function AuthPage() {
             </span>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-6 space-y-2.5">
+            <Link to={fromPath && fromPath !== '/auth' ? fromPath : targetDashboard}>
+              <PillButton variant="yellow" fullWidth>
+                <span>{t('auth.continueToDashboard')}</span>
+                <ArrowRight size={17} aria-hidden="true" />
+              </PillButton>
+            </Link>
+
             <PillButton
               variant="black"
               fullWidth
@@ -181,6 +240,61 @@ export function AuthPage() {
                   </option>
                 </select>
               </div>
+
+              {(selectedRole === 'volunteer' ||
+                selectedRole === 'organization') && (
+                <>
+                  <div className="form-group">
+                    <label htmlFor="auth-phone">{t('auth.phoneLabel')}</label>
+                    <input
+                      id="auth-phone"
+                      type="tel"
+                      className="form-input"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder={t('auth.phonePlaceholder')}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="auth-area">{t('auth.areaLabel')}</label>
+                    <input
+                      id="auth-area"
+                      type="text"
+                      className="form-input"
+                      value={area}
+                      onChange={(e) => setArea(e.target.value)}
+                      placeholder={t('auth.areaPlaceholder')}
+                    />
+                  </div>
+
+                  {selectedRole === 'organization' && (
+                    <div className="form-group">
+                      <label htmlFor="auth-org">{t('auth.orgNameLabel')}</label>
+                      <input
+                        id="auth-org"
+                        type="text"
+                        className="form-input"
+                        value={orgName}
+                        onChange={(e) => setOrgName(e.target.value)}
+                        placeholder={t('auth.orgNamePlaceholder')}
+                      />
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label htmlFor="auth-proof">{t('auth.proofNoteLabel')}</label>
+                    <input
+                      id="auth-proof"
+                      type="text"
+                      className="form-input"
+                      value={proofNote}
+                      onChange={(e) => setProofNote(e.target.value)}
+                      placeholder={t('auth.proofNotePlaceholder')}
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
 

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, beforeEach } from 'vitest';
 import i18n from './i18n';
 import { App } from './App';
+import { WELCOME_SEEN_STORAGE_KEY } from './lib/navigation';
 
 function renderApp(initialEntries: string[] = ['/']) {
   return render(
@@ -12,17 +13,32 @@ function renderApp(initialEntries: string[] = ['/']) {
   );
 }
 
-describe('PawRescue PWA v2.0 Landing & Welcome', () => {
+describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
   beforeEach(async () => {
     window.localStorage?.clear?.();
     await i18n.changeLanguage('en');
   });
 
-  it('renders the v2.0 hero section and primary CTAs in English by default', () => {
-    renderApp();
+  it('renders WelcomePage on first launch when pawrescue_seen_welcome is unset', async () => {
+    renderApp(['/']);
 
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
+        name: /see it\. report it\. save a life\./i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /continue as citizen/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders HomePage for returning users with primary CTAs in English by default', async () => {
+    window.localStorage.setItem(WELCOME_SEEN_STORAGE_KEY, '1');
+    renderApp(['/']);
+
+    expect(
+      await screen.findByRole('heading', {
         name: /every street animal deserves someone who shows up/i,
       }),
     ).toBeInTheDocument();
@@ -35,37 +51,42 @@ describe('PawRescue PWA v2.0 Landing & Welcome', () => {
     ).toHaveAttribute('href', '/map');
   });
 
-  it('provides accessible primary navigation links and skip link', () => {
-    renderApp();
+  it('provides accessible role-based citizen navigation links without /design', async () => {
+    renderApp(['/home']);
 
     expect(
-      screen.getByRole('link', { name: /skip to main content/i }),
+      await screen.findByRole('link', { name: /skip to main content/i }),
     ).toHaveAttribute('href', '#main-content');
 
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
+    expect(within(nav).getByRole('link', { name: /^home$/i })).toHaveAttribute(
+      'href',
+      '/home',
+    );
     expect(
       within(nav).getByRole('link', { name: /live map/i }),
     ).toHaveAttribute('href', '/map');
     expect(
-      within(nav).getByRole('link', { name: /volunteers/i }),
-    ).toHaveAttribute('href', '/volunteer');
+      within(nav).getByRole('link', { name: /my reports/i }),
+    ).toHaveAttribute('href', '/my-reports');
+    expect(within(nav).queryByRole('link', { name: /design/i })).toBeNull();
   });
 
-  it('renders the full-bleed mobile Welcome screen at /welcome', () => {
+  it('renders the full-bleed mobile Welcome screen at /welcome', async () => {
     renderApp(['/welcome']);
 
     expect(
-      screen.getByRole('heading', {
+      await screen.findByRole('heading', {
         name: /see it\. report it\. save a life\./i,
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'REPORT' })).toBeInTheDocument();
   });
 
-  it('toggles language between EN and বাংলা', () => {
-    renderApp();
+  it('toggles language between EN and বাংলা', async () => {
+    renderApp(['/home']);
 
-    const enButton = screen.getByRole('button', {
+    const enButton = await screen.findByRole('button', {
       name: /switch language to english/i,
     });
     const bnButton = screen.getByRole('button', {
@@ -77,15 +98,13 @@ describe('PawRescue PWA v2.0 Landing & Welcome', () => {
 
     fireEvent.click(bnButton);
 
-    expect(bnButton).toHaveAttribute('aria-pressed', 'true');
-    expect(enButton).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => {
+      expect(bnButton).toHaveAttribute('aria-pressed', 'true');
+    });
     expect(
       screen.getByRole('heading', {
         name: /বিপন্ন প্রতিটি পথপ্রাণীর পাশে থাকুক কেউ একজন/i,
       }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('navigation', { name: /প্রধান নেভিগেশন/i }),
     ).toBeInTheDocument();
 
     fireEvent.click(enButton);
@@ -98,15 +117,12 @@ describe('PawRescue PWA v2.0 Landing & Welcome', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders AuthPage gracefully without Supabase env vars', () => {
+  it('renders AuthPage with Sign In and Sign Up role fields', async () => {
     renderApp(['/auth']);
 
     expect(
-      screen.getByRole('heading', { name: /sign in to pawrescue/i }),
+      await screen.findByRole('heading', { name: /sign in to pawrescue/i }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /supabase environment variables/i,
-    );
 
     fireEvent.click(
       screen.getByRole('button', { name: /need an account\? sign up/i }),

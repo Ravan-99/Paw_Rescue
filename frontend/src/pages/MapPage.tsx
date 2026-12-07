@@ -54,17 +54,20 @@ const STATUS_KEY_MAP: Record<StatusFilter, string> = {
 
 const DHAKA_ANCHOR: GeoPoint = { lat: 23.777, lng: 90.399 };
 
-function formatWaitingTime(createdAt: string): string {
+function formatWaitingTime(
+  createdAt: string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
   const ts = Date.parse(createdAt);
   if (Number.isNaN(ts)) {
-    return '14 min';
+    return t('map.waitingMinutes', { count: 14 });
   }
   const diffMin = Math.max(1, Math.round((Date.now() - ts) / 60_000));
   if (diffMin < 60) {
-    return `${diffMin} min`;
+    return t('map.waitingMinutes', { count: diffMin });
   }
   const hours = Math.round(diffMin / 60);
-  return `${hours} h`;
+  return t('map.waitingHours', { count: hours });
 }
 
 function demoFallbackReports(filter: StatusFilter): PublicReportSummary[] {
@@ -224,7 +227,7 @@ export function MapPage() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 pointer-events-auto">
             <Link
-              to="/"
+              to="/home"
               aria-label={t('map.backLabel')}
               className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg"
             >
@@ -235,6 +238,12 @@ export function MapPage() {
               <ShieldCheck size={13} className="text-[#FFD60A]" aria-hidden="true" />
               {isVolunteerOrAbove ? t('map.exactPinTag') : t('map.coarseAreaTag')}
             </span>
+
+            {isDemoMode && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold shadow-lg">
+                {t('map.demoBadge')}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -410,7 +419,7 @@ export function MapPage() {
                     {t('map.waitingTile')}
                   </p>
                   <p className="text-xs font-bold text-[#0F0F0F] dark:text-white">
-                    {formatWaitingTime(activeReport.created_at)}
+                    {formatWaitingTime(activeReport.created_at, t)}
                   </p>
                 </div>
               </div>
@@ -446,12 +455,14 @@ export function MapPage() {
               size="lg"
               fullWidth
               onClick={() =>
-                navigate(isVolunteerOrAbove ? '/volunteer' : '/report')
+                navigate(
+                  isVolunteerOrAbove
+                    ? `/cases/${activeReport.id}`
+                    : `/track/${activeReport.id}`,
+                )
               }
             >
-              {isVolunteerOrAbove
-                ? t('map.startRescue')
-                : t('map.reportAnimalCta')}
+              {isVolunteerOrAbove ? t('map.startRescue') : t('map.trackCase')}
             </PillButton>
 
             {/* Footer Timeline + Triply-style bottom privacy note */}

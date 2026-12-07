@@ -1,9 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion, type PanInfo } from 'framer-motion';
-import { ArrowLeft, ChevronUp, PawPrint } from 'lucide-react';
+import { ArrowLeft, ChevronUp, LogIn, PawPrint } from 'lucide-react';
 import { LanguageToggle } from '../components/ui';
 import { SPRING_SNAPPY } from '../components/motion/motionPresets';
+import { markWelcomeSeen } from '../lib/navigation';
 
 export function WelcomePage() {
   const { t } = useTranslation();
@@ -11,7 +12,13 @@ export function WelcomePage() {
   const prefersReducedMotion = useReducedMotion();
 
   function goToReport() {
+    markWelcomeSeen();
     navigate('/report');
+  }
+
+  function goToHome() {
+    markWelcomeSeen();
+    navigate('/home');
   }
 
   function handleSwipeEnd(
@@ -45,7 +52,8 @@ export function WelcomePage() {
       {/* Top bar */}
       <header className="relative z-10 flex items-center justify-between gap-3 px-5 pt-5 max-w-2xl w-full mx-auto">
         <Link
-          to="/"
+          to="/home"
+          onClick={markWelcomeSeen}
           className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-sm font-semibold text-white hover:bg-white/20 transition-colors"
         >
           <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
@@ -127,12 +135,30 @@ export function WelcomePage() {
             {t('welcome.swipeHint')}
           </span>
 
-          <Link
-            to="/map"
-            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 transition-colors"
-          >
-            {t('welcome.exploreMap')}
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={goToHome}
+              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white text-[#0F0F0F] hover:bg-neutral-200 text-xs font-bold transition-colors cursor-pointer"
+            >
+              {t('welcome.getStarted')}
+            </button>
+            <Link
+              to="/map"
+              onClick={markWelcomeSeen}
+              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white border border-white/15 transition-colors"
+            >
+              {t('welcome.exploreMap')}
+            </Link>
+            <Link
+              to="/auth?mode=signup&role=volunteer"
+              onClick={markWelcomeSeen}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-[#FFD60A] border border-[#FFD60A]/30 transition-colors"
+            >
+              <LogIn size={14} aria-hidden="true" />
+              <span>{t('welcome.signInVolunteer')}</span>
+            </Link>
+          </div>
         </motion.div>
 
         <p className="text-[11px] text-neutral-400 max-w-xs leading-relaxed">
