@@ -34,6 +34,7 @@ export interface AuthContextValue {
   signOut: () => Promise<AuthResult>;
   resetPasswordForEmail: (email: string) => Promise<AuthResult>;
   updatePassword: (newPassword: string) => Promise<AuthResult>;
+  refreshSession?: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);

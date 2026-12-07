@@ -225,7 +225,11 @@ test.describe('PawRescue End-to-End Flows', () => {
     await expect(page.getByRole('heading', { name: 'Admin Portal' })).toBeVisible();
     await expect(page.getByText('Pending Rescuer')).toBeVisible();
     await page.getByRole('button', { name: 'Approve' }).click();
+    const reviewDialog = page.getByRole('dialog');
+    await expect(reviewDialog).toBeVisible();
+    await reviewDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByText('Volunteer status updated.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);
 
     // Verified volunteer opens /volunteer and toggles On-Duty
     await seedSession(page, {

@@ -117,6 +117,7 @@ export interface VolunteerProfile {
   id: string;
   role: string;
   full_name: string;
+  email?: string | null;
   phone?: string | null;
   organization_name?: string | null;
   area?: string | null;
@@ -624,6 +625,26 @@ export interface VolunteerAvailabilityRequest {
   lng?: number;
 }
 
+export async function fetchVolunteerAvailability(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile | null; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/volunteers/availability`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    profile?: VolunteerProfile | null;
+    request_id?: string;
+  };
+}
+
 export async function updateVolunteerAvailability(
   accessToken: string | null | undefined,
   payload: VolunteerAvailabilityRequest,
@@ -692,6 +713,31 @@ export async function verifyVolunteer(
   }
 
   return (await response.json()) as { profile?: VolunteerProfile; request_id?: string };
+}
+
+export async function removeVolunteer(
+  accessToken: string | null | undefined,
+  profileId: string,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile; removed?: boolean; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/admin/volunteers/${encodeURIComponent(profileId)}`,
+    {
+      method: 'DELETE',
+      headers: buildAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    profile?: VolunteerProfile;
+    removed?: boolean;
+    request_id?: string;
+  };
 }
 
 export async function deleteAccount(

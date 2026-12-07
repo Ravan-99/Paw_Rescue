@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session, User } from '@supabase/supabase-js';
@@ -139,6 +139,7 @@ describe('Route Guards, TrackReportPage, Volunteer On-Duty & Admin Portal', () =
           role: 'volunteer',
           full_name: 'Rafi Ahmed',
           area: 'Dhanmondi',
+          proof_note: 'BD Vet Rescue Group',
           is_verified: false,
         },
       ],
@@ -191,12 +192,20 @@ describe('Route Guards, TrackReportPage, Volunteer On-Duty & Admin Portal', () =
 
     expect(await screen.findByText('Rafi Ahmed')).toBeInTheDocument();
 
+    // Clicking Approve opens the Review & Proof modal first
     fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('BD Vet Rescue Group')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /approve/i }));
 
     await waitFor(() => {
       expect(verifySpy).toHaveBeenCalledWith('admin-tok', 'vol-1', true);
     });
     expect(screen.getByText(/volunteer status updated/i)).toBeInTheDocument();
+    // Approved row must not render a Reject button
+    expect(screen.queryByRole('button', { name: /reject/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument();
   });
 
   it('VolunteerDashboardPage renders On-Duty toggle and calls updateVolunteerAvailability', async () => {

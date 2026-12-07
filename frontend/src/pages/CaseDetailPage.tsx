@@ -210,11 +210,15 @@ export function CaseDetailPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <Link
-        to="/volunteer"
+        to={role === 'admin' ? '/admin' : '/volunteer'}
         className="inline-flex items-center gap-2 text-sm font-semibold text-[#5C5C5C] hover:text-[#0F0F0F] dark:text-[#A3A3A3] dark:hover:text-white"
       >
         <ArrowLeft size={16} aria-hidden="true" />
-        <span>{t('caseDetail.backToQueue')}</span>
+        <span>
+          {role === 'admin'
+            ? t('admin.backToAdmin')
+            : t('caseDetail.backToQueue')}
+        </span>
       </Link>
 
       {loading && (

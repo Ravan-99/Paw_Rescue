@@ -1195,14 +1195,34 @@ class SupabaseClient:
         proof_note: str | None = None,
         language: str = "en",
     ) -> dict[str, Any]:
-        """Register or update a volunteer/organization profile (pending admin verification)."""
+        """Register or update a volunteer/organization profile without revoking verification."""
         url, key = self._require_configured()
+
+        # Preserve existing verification status so idempotent syncs never demote an approved rescuer
+        already_verified = False
+        existing_role: str | None = None
+        try:
+            existing_resp = httpx.get(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={"id": f"eq.{user_id}", "select": "role,is_verified", "limit": 1},
+                timeout=self._timeout,
+            )
+            if existing_resp.status_code < 400:
+                existing_rows = existing_resp.json()
+                if isinstance(existing_rows, list) and existing_rows:
+                    ex = existing_rows[0]
+                    if isinstance(ex, dict):
+                        already_verified = bool(ex.get("is_verified"))
+                        existing_role = str(ex.get("role") or "")
+        except httpx.HTTPError:
+            pass
 
         org_id: str | None = None
         if organization_name:
             org_payload: dict[str, Any] = {
                 "name": organization_name,
-                "is_verified": False,
+                "is_verified": already_verified,
             }
             if phone is not None:
                 org_payload["phone"] = phone
@@ -1222,11 +1242,16 @@ class SupabaseClient:
                 logger.error("Failed to create organization record: %s", exc)
                 raise APIError("DATABASE_ERROR", "Failed to register organization", 502) from exc
 
+        preserved_verified = already_verified and existing_role in {
+            "volunteer",
+            "organization",
+            "admin",
+        }
         profile_payload: dict[str, Any] = {
             "id": user_id,
-            "role": role,
+            "role": existing_role if existing_role == "admin" else role,
             "full_name": full_name,
-            "is_verified": False,
+            "is_verified": preserved_verified,
             "language": language,
         }
         if phone is not None:
@@ -1300,14 +1325,37 @@ class SupabaseClient:
             raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
         return rows[0]
 
+    def get_volunteer_profile(self, *, user_id: str) -> dict[str, Any] | None:
+        """Fetch the authenticated user's volunteer profile status and duty state."""
+        url, key = self._require_configured()
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={
+                    "id": f"eq.{user_id}",
+                    "select": "id,role,full_name,is_verified,is_on_duty,area",
+                    "limit": 1,
+                },
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                return rows[0]
+            return None
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch volunteer profile %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to load profile", 502) from exc
+
     def list_volunteers(self, *, status: str | None = None) -> list[dict[str, Any]]:
-        """List volunteer and organization profiles for admin verification review."""
+        """List volunteer and organization profiles with email for admin review."""
         url, key = self._require_configured()
         params: dict[str, str] = {
             "role": "in.(volunteer,organization)",
             "select": (
                 "id,role,full_name,phone,org_id,is_verified,is_on_duty,"
-                "area,proof_note,language,created_at"
+                "area,proof_note,language,created_at,organizations(name)"
             ),
             "order": "created_at.desc",
         }
@@ -1325,18 +1373,66 @@ class SupabaseClient:
             )
             resp.raise_for_status()
             data = resp.json()
-            return data if isinstance(data, list) else []
+            rows = data if isinstance(data, list) else []
         except httpx.HTTPError as exc:
             logger.error("Failed to list volunteers: %s", exc)
             raise APIError("DATABASE_ERROR", "Failed to list volunteers", 502) from exc
 
+        # Enrich with email and user_metadata fallback from Auth Admin API
+        email_by_id: dict[str, str] = {}
+        meta_by_id: dict[str, dict[str, Any]] = {}
+        try:
+            auth_resp = httpx.get(
+                f"{url}/auth/v1/admin/users",
+                headers=self._headers(key),
+                params={"per_page": "200"},
+                timeout=self._timeout,
+            )
+            if auth_resp.status_code < 400:
+                users_list = auth_resp.json().get("users", [])
+                if isinstance(users_list, list):
+                    for u in users_list:
+                        if isinstance(u, dict) and u.get("id"):
+                            uid = str(u["id"])
+                            if u.get("email"):
+                                email_by_id[uid] = str(u["email"])
+                            if isinstance(u.get("user_metadata"), dict):
+                                meta_by_id[uid] = u["user_metadata"]
+        except httpx.HTTPError:
+            pass
+
+        enriched: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            uid = str(item.get("id") or "")
+            org = item.pop("organizations", None)
+            if isinstance(org, dict) and org.get("name"):
+                item["organization_name"] = str(org["name"])
+            if uid in email_by_id:
+                item["email"] = email_by_id[uid]
+            meta = meta_by_id.get(uid) or {}
+            if not item.get("phone") and meta.get("phone"):
+                item["phone"] = str(meta["phone"])
+            if not item.get("area") and meta.get("area"):
+                item["area"] = str(meta["area"])
+            if not item.get("proof_note") and meta.get("proof_note"):
+                item["proof_note"] = str(meta["proof_note"])
+            if not item.get("organization_name") and meta.get("organization_name"):
+                item["organization_name"] = str(meta["organization_name"])
+            enriched.append(item)
+        return enriched
+
     def verify_volunteer(self, *, profile_id: str, is_verified: bool) -> dict[str, Any]:
         """Approve or reject a volunteer/organization via admin_set_volunteer_verification RPC."""
         url, key = self._require_configured()
-        payload = {
+        payload: dict[str, Any] = {
             "p_profile_id": profile_id,
             "p_is_verified": is_verified,
         }
+        if not is_verified:
+            payload["p_role"] = "public_user"
         try:
             resp = httpx.post(
                 f"{url}/rest/v1/rpc/admin_set_volunteer_verification",
@@ -1362,17 +1458,44 @@ class SupabaseClient:
         if not isinstance(row, dict) or "id" not in row:
             raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
 
-        # Sync app_metadata.role in Supabase Auth so JWT reflects approval on refresh
+        # Sync app_metadata.role and user_metadata in Supabase Auth so JWT updates on refresh
         target_role = str(row.get("role") or "volunteer") if is_verified else "public_user"
+        auth_patch: dict[str, Any] = {"app_metadata": {"role": target_role}}
+        if not is_verified:
+            auth_patch["user_metadata"] = {
+                "role": "public_user",
+                "pending_verification": False,
+            }
         try:
             httpx.put(
                 f"{url}/auth/v1/admin/users/{profile_id}",
                 headers=self._headers(key),
-                json={"app_metadata": {"role": target_role}},
+                json=auth_patch,
                 timeout=self._timeout,
             )
         except httpx.HTTPError as exc:
-            logger.warning("Failed to sync auth app_metadata for %s: %s", profile_id, exc)
+            logger.warning("Failed to sync auth metadata for %s: %s", profile_id, exc)
+        return row
+
+    def remove_volunteer(self, *, profile_id: str) -> dict[str, Any]:
+        """Remove a volunteer/organization from the roster (demotes to public_user)."""
+        row = self.verify_volunteer(profile_id=profile_id, is_verified=False)
+        url, key = self._require_configured()
+        try:
+            httpx.patch(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={"id": f"eq.{profile_id}"},
+                json={
+                    "is_on_duty": False,
+                    "last_lat": None,
+                    "last_lng": None,
+                    "last_location_at": None,
+                },
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError:
+            pass
         return row
 
     def is_user_verified_rescuer(self, user_id: str) -> bool:

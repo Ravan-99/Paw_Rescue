@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { registerVolunteer } from '../lib/api';
+import { isPendingVolunteerUser } from '../lib/navigation';
 import {
   AuthContext,
   type AuthResult,
@@ -70,7 +71,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Ensure pending volunteer/organization signup metadata is registered in profiles even if email confirmation delayed the first session
+  // Refresh session when a pending volunteer opens or focuses the app so admin approval unlocks immediately
+  const refreshSession = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data } = await supabase.auth.refreshSession();
+      if (data.session) {
+        setSession(data.session);
+        setUser(data.session.user);
+      }
+    } catch {
+      // Ignore network/refresh failures when offline
+    }
+  }, []);
+
   useEffect(() => {
     if (!user || !session?.access_token) return;
     const roleFromApp = extractRole(user);
@@ -93,10 +107,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         undefined,
       proof_note:
         (user.user_metadata?.proof_note as string | undefined) || undefined,
-    }).catch(() => {
-      syncedVolunteerIdRef.current = null;
-    });
-  }, [user, session?.access_token]);
+    })
+      .then((res) => {
+        // If backend reports already verified, refresh JWT immediately to unlock /volunteer
+        if (res.profile?.is_verified) {
+          void refreshSession();
+        }
+      })
+      .catch(() => {
+        syncedVolunteerIdRef.current = null;
+      });
+  }, [user, session?.access_token, refreshSession]);
+
+  useEffect(() => {
+    if (!user || !isPendingVolunteerUser(user, extractRole(user))) return;
+    const onFocus = () => {
+      void refreshSession();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [user, refreshSession]);
 
   const value = useMemo(() => {
     const role = extractRole(user);
@@ -211,8 +241,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       resetPasswordForEmail,
       updatePassword,
+      refreshSession,
     };
-  }, [user, session, loading, isPasswordRecovery]);
+  }, [user, session, loading, isPasswordRecovery, refreshSession]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

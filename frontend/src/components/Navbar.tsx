@@ -30,7 +30,10 @@ import {
   resolveNavRole,
   type RoleNavConfigItem,
 } from '../lib/navigation';
-import { updateVolunteerAvailability } from '../lib/api';
+import {
+  fetchVolunteerAvailability,
+  updateVolunteerAvailability,
+} from '../lib/api';
 import { supabase } from '../lib/supabase';
 import { cn } from '../lib/cn';
 
@@ -87,6 +90,23 @@ export function Navbar({
   useEffect(() => {
     onMenuOpenChange?.(menuOpen);
   }, [menuOpen, onMenuOpenChange]);
+
+  useEffect(() => {
+    if (navRole !== 'volunteer' || !session?.access_token) return;
+    let active = true;
+    void fetchVolunteerAvailability(session.access_token)
+      .then((res) => {
+        if (active && typeof res.profile?.is_on_duty === 'boolean') {
+          setOnDuty(res.profile.is_on_duty);
+        }
+      })
+      .catch(() => {
+        // Non-critical initial sync
+      });
+    return () => {
+      active = false;
+    };
+  }, [navRole, session?.access_token]);
 
   useEffect(() => {
     function onScroll() {
