@@ -452,8 +452,9 @@ export function CaseDetailPage() {
             </section>
           )}
 
-          {/* AI Feedback Override */}
-          <section className="rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 space-y-4">
+          {/* AI Feedback Override (rescuer only, never admin) */}
+          {isRescuer && (
+            <section className="rounded-[28px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 space-y-4">
             <h2 className="text-base font-extrabold text-[#0F0F0F] dark:text-white">
               {t('caseDetail.overrideHeading')}
             </h2>
@@ -505,6 +506,7 @@ export function CaseDetailPage() {
               </PillButton>
             </form>
           </section>
+          )}
         </div>
       )}
     </div>
