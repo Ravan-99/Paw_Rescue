@@ -137,6 +137,11 @@ def test_nearby_reports_returns_ranked_exact_reports_for_verified_volunteer(
         def is_user_verified_rescuer(self, user_id: str) -> bool:
             return user_id == "vol-verified"
 
+        def escalate_unaccepted_reports(self, **kwargs: Any) -> list[dict[str, Any]]:
+            assert kwargs["timeout_minutes"] == 10
+            assert kwargs["escalation_radius_km"] == pytest.approx(15.0)
+            return []
+
         def get_nearby_reports(
             self,
             *,
@@ -156,11 +161,14 @@ def test_nearby_reports_returns_ranked_exact_reports_for_verified_volunteer(
                     "severity": 0.95,
                     "ai_confidence": 0.91,
                     "is_ai_suggestion": True,
+                    "ai_rescue_brief": {"model_status": "ok", "urgency": 0.95},
                     "coarse_location": {"lat": 23.812, "lng": 90.412},
                     "exact_location": {"lat": 23.8105, "lng": 90.4129},
                     "address_label": "Road 5, Dhanmondi",
                     "status": "Pending",
                     "image_urls": [],
+                    "escalated_at": "2026-12-05T09:11:00Z",
+                    "alert_radius_km": 15.0,
                     "created_at": "2026-12-05T09:00:00Z",
                     "distance_km": 0.12,
                     "priority_score": 1.42,
@@ -174,11 +182,14 @@ def test_nearby_reports_returns_ranked_exact_reports_for_verified_volunteer(
                     "severity": 0.4,
                     "ai_confidence": 0.85,
                     "is_ai_suggestion": True,
+                    "ai_rescue_brief": None,
                     "coarse_location": {"lat": 23.82, "lng": 90.42},
                     "exact_location": {"lat": 23.8201, "lng": 90.4202},
                     "address_label": "Kalabagan",
                     "status": "Pending",
                     "image_urls": [],
+                    "escalated_at": None,
+                    "alert_radius_km": 5.0,
                     "created_at": "2026-12-05T09:30:00Z",
                     "distance_km": 1.35,
                     "priority_score": 0.68,
@@ -198,6 +209,9 @@ def test_nearby_reports_returns_ranked_exact_reports_for_verified_volunteer(
     assert len(data["items"]) == 2
     assert data["items"][0]["priority_score"] > data["items"][1]["priority_score"]
     assert data["items"][0]["exact_location"] == {"lat": 23.8105, "lng": 90.4129}
+    assert data["items"][0]["ai_rescue_brief"] == {"model_status": "ok", "urgency": 0.95}
+    assert data["items"][0]["escalated_at"] == "2026-12-05T09:11:00Z"
+    assert data["items"][0]["alert_radius_km"] == pytest.approx(15.0)
 
 
 def test_get_report_detail_enforces_exact_location_privacy(
@@ -458,3 +472,141 @@ def test_search_geocode_mocked_and_cached(monkeypatch: pytest.MonkeyPatch) -> No
     resp2 = client.get("/api/geocode/search?q=dhanmondi%2027")
     assert resp2.status_code == 200
     assert calls["count"] == 1
+
+
+def test_parse_exact_geo_point_supports_ewkb_hex_and_wkt() -> None:
+    import struct
+
+    from app.services.supabase_client import _parse_exact_geo_point
+
+    ewkb = (
+        bytes([1])
+        + struct.pack("<II", 0x20000001, 4326)
+        + struct.pack("<dd", 90.4125, 23.8103)
+    ).hex()
+    parsed = _parse_exact_geo_point(ewkb)
+    assert parsed is not None
+    assert parsed["lat"] == pytest.approx(23.8103)
+    assert parsed["lng"] == pytest.approx(90.4125)
+
+    wkt_parsed = _parse_exact_geo_point("SRID=4326;POINT(90.376 23.751)")
+    assert wkt_parsed == {"lat": 23.751, "lng": 90.376}
+
+
+def test_volunteer_availability_endpoint(
+    app: Flask,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    class StubSupabase:
+        def update_volunteer_availability(self, **kwargs: Any) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {
+                "id": kwargs["user_id"],
+                "is_on_duty": kwargs["is_on_duty"],
+                "last_lat": kwargs["lat"],
+                "last_lng": kwargs["lng"],
+            }
+
+    monkeypatch.setattr("app.routes.volunteers.get_supabase_client", lambda: StubSupabase())
+    client = app.test_client()
+
+    # Citizen cannot toggle volunteer availability
+    citizen_token = _make_token(sub="citizen-1", role="public_user")
+    assert (
+        client.patch(
+            "/api/volunteers/availability",
+            headers={"Authorization": f"Bearer {citizen_token}"},
+            json={"is_on_duty": True},
+        ).status_code
+        == 403
+    )
+
+    vol_token = _make_token(sub="vol-1", role="volunteer")
+    # Unpaired lat/lng -> 400
+    assert (
+        client.patch(
+            "/api/volunteers/availability",
+            headers={"Authorization": f"Bearer {vol_token}"},
+            json={"is_on_duty": True, "lat": 23.81},
+        ).status_code
+        == 400
+    )
+
+    resp = client.patch(
+        "/api/volunteers/availability",
+        headers={"Authorization": f"Bearer {vol_token}"},
+        json={"is_on_duty": True, "lat": 23.8103, "lng": 90.4125},
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["profile"]["is_on_duty"] is True
+    assert captured == {
+        "user_id": "vol-1",
+        "is_on_duty": True,
+        "share_location": None,
+        "lat": 23.8103,
+        "lng": 90.4125,
+    }
+
+
+def test_admin_list_volunteers_and_verify_rpc(
+    app: Flask,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class StubSupabase:
+        def list_volunteers(self, *, status: str | None = None) -> list[dict[str, Any]]:
+            assert status == "pending"
+            return [
+                {
+                    "id": "vol-pending-1",
+                    "role": "volunteer",
+                    "full_name": "Rafiq Islam",
+                    "area": "Mirpur",
+                    "proof_note": "Rescued 5 dogs",
+                    "is_verified": False,
+                }
+            ]
+
+    monkeypatch.setattr("app.routes.volunteers.get_supabase_client", lambda: StubSupabase())
+    client = app.test_client()
+
+    # Non-admin -> 403
+    vol_token = _make_token(sub="vol-1", role="volunteer")
+    assert (
+        client.get(
+            "/api/admin/volunteers",
+            headers={"Authorization": f"Bearer {vol_token}"},
+        ).status_code
+        == 403
+    )
+
+    # Admin -> 200
+    admin_token = _make_token(sub="admin-1", role="admin")
+    resp = client.get(
+        "/api/admin/volunteers?status=pending",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert resp.status_code == 200
+    items = resp.get_json()["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == "vol-pending-1"
+
+    # Verify SupabaseClient.verify_volunteer calls admin_set_volunteer_verification RPC
+    sb = SupabaseClient(url="https://example.supabase.co", service_role_key="service-key")
+    captured_rpc: dict[str, Any] = {}
+
+    def mock_post(url: str, **kwargs: Any) -> httpx.Response:
+        captured_rpc["url"] = url
+        captured_rpc["json"] = kwargs.get("json")
+        return httpx.Response(
+            200,
+            json=[{"id": "vol-pending-1", "role": "volunteer", "is_verified": True}],
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx, "post", mock_post)
+    result = sb.verify_volunteer(profile_id="vol-pending-1", is_verified=True)
+    assert captured_rpc["url"].endswith("/rest/v1/rpc/admin_set_volunteer_verification")
+    assert captured_rpc["json"] == {"p_profile_id": "vol-pending-1", "p_is_verified": True}
+    assert result["is_verified"] is True

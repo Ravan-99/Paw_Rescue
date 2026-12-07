@@ -5,15 +5,40 @@
   },
   "nav": {
     "ariaLabel": "Primary navigation",
+    "mobileNavLabel": "Primary mobile navigation",
     "skipToContent": "Skip to main content",
     "home": "Home",
     "reportAnimal": "Report Animal",
     "liveMap": "Live Map",
-    "volunteerDashboard": "Volunteer Dashboard",
+    "myReports": "My Reports",
+    "volunteerDashboard": "Volunteers",
+    "volunteerHome": "Volunteer Home",
+    "myCases": "My Cases",
+    "adminHome": "Admin Home",
+    "howItWorks": "How it works",
+    "designSystem": "Design",
+    "welcome": "Mobile Welcome",
     "signIn": "Sign In",
     "signOut": "Sign Out",
+    "themeToggle": "Toggle light and dark mode",
     "menuOpen": "Open navigation menu",
-    "menuClose": "Close navigation menu"
+    "menuClose": "Close navigation menu",
+    "github": "GitHub"
+  },
+  "guards": {
+    "checkingAuth": "Checking access...",
+    "authRequiredTitle": "Sign in required",
+    "authRequiredBody": "Please sign in to access this page.",
+    "unauthorizedTitle": "Access restricted",
+    "unauthorizedBody": "Your account role does not have permission to view this page.",
+    "goHome": "Go to Home",
+    "pendingTitle": "Awaiting verification",
+    "pendingBody": "Your volunteer/organization profile is under review by an administrator. Exact coordinates and case acceptance unlock once verified.",
+    "pendingBadge": "Pending verification",
+    "pendingChecklist1": "Admins review your area and proof note in the verification queue.",
+    "pendingChecklist2": "You can still browse the public Live Map or report an animal in distress.",
+    "pendingRefresh": "Refresh status",
+    "pendingSignOut": "Sign Out"
   },
   "language": {
     "groupLabel": "Language selection",
@@ -23,12 +48,78 @@
     "switchToBn": "Switch language to Bangla"
   },
   "home": {
-    "badge": "Offline-First Rescue PWA",
-    "title": "Fast, compassionate rescue for street animals in need",
-    "subtitle": "Report injured, sick, or abandoned animals in seconds with a photo, GPS pin, and English or Bangla voice notes. Nearby verified volunteers respond faster with AI-assisted triage.",
-    "reportCta": "Report an Animal",
-    "mapCta": "View Live Map",
+    "badge": "Live in Dhaka · Community Rescue",
+    "badgeLive": "Live · {{count}} active reports",
+    "badgeDemo": "Demo preview · API offline",
+    "demoBadge": "Demo preview",
+    "titleLead": "Every street animal deserves",
+    "titleAccent": "someone who shows up.",
+    "title": "Every street animal deserves someone who shows up.",
+    "subtitle": "Snap a photo, drop a pin, say it in Bangla or English. AI sorts the urgency in seconds, and the nearest verified volunteer takes it from there.",
+    "banglaTagline": "বিপদে পড়া প্রাণীর পাশে দাঁড়ান, এক ছবিতেই।",
+    "reportCta": "Report an animal",
+    "mapCta": "See the live map",
+    "welcomeCta": "Open mobile welcome",
     "offlineStatus": "Works offline — queued reports auto-sync when reconnected.",
+    "trustVerified": "Verified volunteers",
+    "trustOffline": "Works offline",
+    "trustVoice": "Bangla voice",
+    "heroCard": {
+      "severity": "Critical",
+      "timeAgo": "2 min ago",
+      "title": "Injured dog",
+      "location": "Dhanmondi 27 · ~400 m area",
+      "volunteersNearby": "2 volunteers nearby",
+      "aiTitle": "AI SUGGESTION",
+      "aiSeverity": "Severity: high",
+      "aiNote": "Volunteer confirms or overrides",
+      "acceptedBy": "Accepted by Rafi · 6 min away"
+    },
+    "stats": {
+      "reported": "animals reported",
+      "rescued": "rescued",
+      "volunteers": "verified volunteers",
+      "median": "median response",
+      "minUnit": " min",
+      "caption": "Sample figures for the prototype"
+    },
+    "howItWorksHeading": "From a blurry photo to a rescued animal.",
+    "steps": {
+      "step1Title": "Snap it",
+      "step1Desc": "Photo, pin and a voice note in Bangla or English. Queued offline if the signal drops.",
+      "step2Title": "AI triages",
+      "step2Desc": "Species, condition and severity are suggested, and repeat reports are merged.",
+      "step3Title": "A human accepts",
+      "step3Desc": "Cases are ranked by urgency, wait time and distance. One tap to take it.",
+      "step4Title": "Rescued",
+      "step4Desc": "Follow every step live, from Pending to Rescued."
+    },
+    "mapPreview": {
+      "title": "See where help is needed, right now.",
+      "body": "Public locations are blurred to about 300–500 m to keep animals and reporters safe. Exact pins unlock only for verified volunteers.",
+      "cta": "Open live map",
+      "pinTitle": "Injured dog",
+      "pinMeta": "Critical · waiting 14 min"
+    },
+    "urgent": {
+      "heading": "Needs help first",
+      "viewAll": "View all cases",
+      "trackCase": "Track case",
+      "priorityLabel": "Priority score {{score}} · AI {{confidence}}%"
+    },
+    "hitl": {
+      "aiEyebrow": "AI SUGGESTS",
+      "aiTitle": "Dog · injured · high",
+      "aiBody": "Confidence 87%. Always labelled as a suggestion, never a decision.",
+      "humanEyebrow": "VOLUNTEER CONFIRMS",
+      "humanTitle": "Dog · fractured leg · critical",
+      "humanBody": "Every correction teaches the model, so triage gets sharper with each rescue."
+    },
+    "ctaBand": {
+      "title": "Be the person who shows up.",
+      "subtitle": "Join verified rescuers in your area and get cases ranked by what matters most.",
+      "button": "Become a rescuer"
+    },
     "featuresHeading": "How PawRescue helps",
     "features": {
       "reportingTitle": "Photo & Voice Reporting",
@@ -40,6 +131,17 @@
       "coordinationTitle": "Priority Rescue Queue",
       "coordinationDesc": "Cases are ranked by urgency, waiting time, and volunteer proximity so critical animals get help first."
     }
+  },
+  "welcome": {
+    "headline": "See it. Report it. Save a life.",
+    "subtitle": "PawRescue connects street animals with verified volunteers near you.",
+    "banglaLine": "এক ছবিতেই বাঁচান একটি প্রাণ",
+    "reportButton": "REPORT",
+    "getStarted": "Continue as Citizen",
+    "signInVolunteer": "Sign In / Volunteer",
+    "swipeHint": "Tap or swipe up to report",
+    "exploreMap": "Or browse the live map",
+    "termsNotice": "By continuing, you agree to our Terms and Privacy Policy."
   },
   "report": {
     "title": "Report an Animal",
@@ -130,7 +232,93 @@
     "latestStatusId": "Report ID: {{id}}",
     "latestStatusLabel": "Current Status",
     "realtimeLive": "Live status tracking active",
-    "realtimeOffline": "Live status tracking unavailable"
+    "realtimeOffline": "Live status tracking unavailable",
+    "wizard": {
+      "step1": "Photo",
+      "step2": "Location",
+      "step3": "Details & Voice",
+      "step4": "Review & AI Brief",
+      "next": "Next",
+      "back": "Back",
+      "analyzeWithAi": "Review with AI",
+      "analyzing": "Analyzing photo with AI...",
+      "speciesLabel": "Animal Species",
+      "speciesPlaceholder": "e.g. Dog, Cat, Bird",
+      "speciesMismatch": "AI noticed {{aiSpecies}}, while you selected {{userSpecies}}. Your choice is preserved.",
+      "aiManualNotice": "AI unavailable - manual triage",
+      "aiBriefTitle": "AI Rescue Brief",
+      "equipmentLabel": "Suggested equipment",
+      "distressLabel": "Possible signs",
+      "mobilityLabel": "Mobility",
+      "summaryLabel": "Condition summary",
+      "trackLink": "Track live status",
+      "myReportsLink": "View My Reports",
+      "submitAnother": "Submit another report",
+      "signInPrompt": "Sign in to submit online, or save to your offline queue."
+    }
+  },
+  "track": {
+    "title": "Live Rescue Tracking",
+    "subtitle": "Follow status updates from Pending to Rescued.",
+    "backToReports": "Back to My Reports",
+    "statusHeading": "Rescue Progress",
+    "coarseAreaLabel": "Coarse Area (~300–500 m)",
+    "coarseAreaHint": "Exact volunteer and reporter coordinates are protected.",
+    "liveConnected": "Live updates connected",
+    "liveReconnecting": "Reconnecting...",
+    "liveOffline": "Offline — showing last known status",
+    "loading": "Loading report status...",
+    "notFound": "Report not found or unavailable.",
+    "retry": "Retry",
+    "reportedAt": "Reported {{time}}",
+    "aiSummaryTitle": "Rescue Brief",
+    "steps": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "inProgress": "In Progress",
+      "rescued": "Rescued",
+      "cancelled": "Cancelled"
+    }
+  },
+  "myReports": {
+    "title": "My Reports",
+    "subtitle": "Track the rescue status of animals you have reported.",
+    "emptyTitle": "No reports yet",
+    "emptyBody": "When you submit a rescue report, it will appear here with live status links.",
+    "emptyCta": "Report an animal",
+    "trackButton": "Track status",
+    "loading": "Loading your reports...",
+    "error": "Could not load your reports.",
+    "refresh": "Refresh"
+  },
+  "myCases": {
+    "title": "My Cases",
+    "subtitle": "Active and completed rescues you have accepted.",
+    "emptyTitle": "No accepted cases yet",
+    "emptyBody": "Accept a nearby rescue from the Volunteer Home or Live Map to see it here.",
+    "emptyCta": "Open Volunteer Home",
+    "openCase": "Open case",
+    "loading": "Loading your cases...",
+    "error": "Could not load your cases.",
+    "refresh": "Refresh"
+  },
+  "caseDetail": {
+    "title": "Rescue Case Detail",
+    "backToQueue": "Back to Volunteer Home",
+    "loading": "Loading case details...",
+    "notFound": "Case not found or access denied.",
+    "rescueBriefHeading": "AI Rescue Brief",
+    "exactLocationHeading": "Exact Rescue Location",
+    "coordinatesLabel": "Coordinates",
+    "openMaps": "Open in Maps",
+    "slideToAccept": "Slide to accept rescue",
+    "takenError": "Taken — another volunteer just accepted this case.",
+    "acceptedSuccess": "Case accepted! Coordinate your rescue below.",
+    "statusHeading": "Rescue Status Progression",
+    "overrideHeading": "AI Feedback / Override",
+    "escalatedBadge": "Escalated (>10m)",
+    "distressPrefix": "Possible signs:",
+    "equipmentHeading": "Recommended equipment"
   },
   "map": {
     "title": "Live Rescue Map",
@@ -157,7 +345,22 @@
     "coarseCoords": "Coarse location: {{lat}}, {{lng}}",
     "realtimeLive": "Live updates active",
     "realtimeConnecting": "Connecting live updates...",
-    "realtimeOffline": "Live updates inactive"
+    "realtimeOffline": "Live updates inactive",
+    "backLabel": "Back",
+    "locationTile": "Location",
+    "distanceTile": "Distance",
+    "waitingTile": "Waiting",
+    "conditionTile": "Condition",
+    "startRescue": "Start rescue",
+    "reportAnimalCta": "Report an animal",
+    "openList": "View all cases",
+    "coarseAreaTag": "Coarse area · ~300–500 m",
+    "exactPinTag": "Exact pin · verified only",
+    "demoModeNotice": "Showing Dhaka demo cases (API offline).",
+    "demoBadge": "Demo",
+    "waitingMinutes": "{{count}}m",
+    "waitingHours": "{{count}}h",
+    "trackCase": "Track case"
   },
   "volunteer": {
     "title": "Volunteer Dashboard",
@@ -231,7 +434,48 @@
     "processingDuplicate": "Processing...",
     "duplicateMergeSuccess": "Merged report {{id}} as duplicate of {{target}}.",
     "duplicateUnmergeSuccess": "Unmerged duplicate link with {{target}}.",
-    "duplicateErrorFallback": "Could not update duplicate link."
+    "duplicateErrorFallback": "Could not update duplicate link.",
+    "onDutyLabel": "On-Duty",
+    "offDutyLabel": "Off-Duty",
+    "onDutyHint": "Receive live rescue alerts within your radius",
+    "shareLocationLabel": "Share Location",
+    "shareLocationHint": "Allow dispatch ranking by proximity",
+    "availabilityUpdated": "Availability updated.",
+    "availabilityError": "Could not update availability.",
+    "liveAlertTitle": "New Pending Rescue Nearby",
+    "liveAlertBody": "A new animal rescue report was just submitted.",
+    "viewCase": "View case",
+    "escalatedBadge": "Escalated",
+    "areaLabel": "Service area / neighborhood",
+    "areaPlaceholder": "e.g. Dhanmondi, Mirpur, Gulshan",
+    "proofNoteLabel": "Verification note / experience",
+    "proofNotePlaceholder": "Briefly describe your rescue experience or shelter affiliation",
+    "myCasesLink": "My Cases",
+    "adminLink": "Admin Portal",
+    "openCaseDetail": "Open Case Detail"
+  },
+  "admin": {
+    "title": "Admin Portal",
+    "subtitle": "Verify volunteers, monitor live rescue cases, and review system activity.",
+    "stats": {
+      "total": "Total Reports",
+      "pending": "Pending",
+      "active": "Accepted / In Progress",
+      "rescued": "Rescued"
+    },
+    "queueHeading": "Volunteer Verification Queue",
+    "queueEmpty": "No volunteer applications found.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "verifiedBadge": "Verified",
+    "pendingBadge": "Pending",
+    "verifySuccess": "Volunteer status updated.",
+    "verifyError": "Could not update volunteer verification.",
+    "casesHeading": "Live Cases Overview",
+    "casesEmpty": "No active cases found.",
+    "openCase": "Open case",
+    "loading": "Loading admin dashboard...",
+    "refresh": "Refresh"
   },
   "auth": {
     "signInTitle": "Sign In to PawRescue",
@@ -262,10 +506,21 @@
     "roleBadge": "Role: {{role}}",
     "envMissingNotice": "Supabase environment variables (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are not configured. Authentication actions are disabled in local preview mode.",
     "authSuccessSignIn": "Signed in successfully.",
-    "authSuccessSignUp": "Account created. Please check your email if verification is enabled."
+    "authSuccessSignUp": "Account created. Please check your email if verification is enabled.",
+    "areaLabel": "Service area (optional)",
+    "areaPlaceholder": "e.g. Dhanmondi, Dhaka",
+    "proofNoteLabel": "Rescue experience / proof note",
+    "proofNotePlaceholder": "Organization name, social link, or brief rescue background",
+    "phoneLabel": "Phone number",
+    "phonePlaceholder": "+880 1XXX-XXXXXX",
+    "orgNameLabel": "Organization name (if applicable)",
+    "orgNamePlaceholder": "e.g. Dhaka Street Paws Care",
+    "continueToDashboard": "Continue to Dashboard",
+    "redirecting": "Redirecting to your dashboard..."
   },
   "footer": {
     "mission": "PawRescue — Community-powered street animal rescue (CSE-472 Group 7).",
-    "status": "PWA Shell Ready"
+    "status": "PWA Shell Ready",
+    "copyright": "© 2026 PawRescue · Cloud Computing (CSE-472), Group 7"
   }
 }

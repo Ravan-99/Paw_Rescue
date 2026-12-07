@@ -3,10 +3,11 @@
 import logging
 from typing import Any
 
-from flask import Blueprint, Response, g, jsonify, request
+from flask import Blueprint, Response, current_app, g, jsonify, request
 
 from app.auth import authenticate_request, require_auth, require_role
 from app.errors import APIError, get_request_id
+from app.schemas.ai_brief import AIRescueBrief
 from app.schemas.common import ConditionType, GeoPoint, ReportStatus
 from app.schemas.reports import (
     AIFeedbackRequest,
@@ -19,7 +20,7 @@ from app.schemas.reports import (
     UpdateStatusRequest,
     VolunteerReportDetail,
 )
-from app.services.ai_triage import get_ai_triage_service
+from app.services.ai_triage import build_manual_fallback_brief, get_ai_triage_service
 from app.services.image_validation import validate_image_bytes
 from app.services.supabase_client import SupabaseClient, get_supabase_client
 
@@ -48,43 +49,43 @@ def _run_optional_triage(
     *,
     run_ai_triage: bool,
     storage_path: str | None,
-) -> tuple[dict[str, Any], list[float] | None]:
-    """Attempt AI triage on a stored image, falling back to degraded manual triage."""
-    fallback: dict[str, Any] = {
-        "is_ai_suggestion": True,
-        "model_status": "degraded_manual_triage",
-        "animal_detected": None,
-        "species": None,
-        "species_confidence": None,
-        "condition": None,
-        "condition_confidence": None,
-        "severity": None,
-    }
+    species: str | None,
+    condition: str,
+    description: str | None,
+) -> AIRescueBrief:
+    """Attempt Gemini AI triage on a stored image, falling back to manual triage brief."""
+    fallback = build_manual_fallback_brief(
+        species=species,
+        condition=condition,
+        description=description,
+    )
     if not run_ai_triage or not storage_path:
-        return fallback, None
+        return fallback
 
     image_bytes = get_supabase_client().download_storage_object(storage_path)
     if not image_bytes:
-        return fallback, None
+        return fallback
 
     try:
         validate_image_bytes(image_bytes)
-        raw_result = get_ai_triage_service().analyze_image(image_bytes)
+        return get_ai_triage_service().analyze_image(
+            image_bytes,
+            species=species,
+            condition=condition,
+            description=description,
+        )
     except APIError as exc:
         logger.warning("Stored image failed validation during report triage: %s", exc.message)
-        return fallback, None
+        return fallback
     except Exception as exc:
         logger.warning("Unexpected AI triage failure during report creation: %s", exc)
-        return fallback, None
-
-    embedding = raw_result.get("embedding")
-    return raw_result, embedding if isinstance(embedding, list) else None
+        return fallback
 
 
 @reports_bp.post("/api/reports")
 @require_auth
 def create_report() -> tuple[Response, int]:
-    """Create a new animal rescue report with coarse public location and AI suggestion."""
+    """Create a new animal rescue report with coarse public location and AI Rescue Brief."""
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         raise APIError("VALIDATION_ERROR", "Request body must be a JSON object", 400)
@@ -97,36 +98,45 @@ def create_report() -> tuple[Response, int]:
 
     supabase = get_supabase_client()
 
-    raw_ai, embedding = _run_optional_triage(
+    brief = _run_optional_triage(
         run_ai_triage=body.run_ai_triage,
         storage_path=storage_path,
+        species=body.species,
+        condition=body.condition.value,
+        description=body.description,
     )
 
+    # Never overwrite the reporter's chosen species
+    persisted_species = body.species
+    if not persisted_species and brief.animal_detected:
+        vis = (brief.species_visible or "").strip()
+        if vis and vis.lower() not in {"unclear", "none", "unknown"}:
+            persisted_species = vis
+
     raw_candidates: list[dict[str, Any]] = []
-    if embedding:
-        raw_candidates = supabase.find_duplicate_candidates(
-            embedding=embedding,
+    if persisted_species:
+        raw_candidates = supabase.find_duplicate_candidates_v2(
             lat=body.location.lat,
             lng=body.location.lng,
+            species=persisted_species,
+            radius_meters=float(current_app.config.get("DUPLICATE_RADIUS_METERS", 150.0)),
+            window_hours=int(current_app.config.get("DUPLICATE_WINDOW_HOURS", 6)),
         )
 
-    ai_confidence = raw_ai.get("condition_confidence")
-    if ai_confidence is None:
-        ai_confidence = raw_ai.get("species_confidence")
-
+    brief_dict = brief.model_dump()
     persisted = supabase.create_report_atomic(
         reporter_id=user.id,
         condition=body.condition.value,
         lat=body.location.lat,
         lng=body.location.lng,
         description=body.description,
-        species=raw_ai.get("species"),
-        severity=raw_ai.get("severity"),
-        ai_confidence=ai_confidence,
+        species=persisted_species,
+        severity=brief.urgency,
+        ai_confidence=brief.confidence,
         is_ai_suggestion=True,
         address_label=body.address_label,
         storage_path=storage_path,
-        embedding=embedding,
+        ai_rescue_brief=brief_dict,
     )
     report_id = str(persisted["id"])
 
@@ -135,6 +145,15 @@ def create_report() -> tuple[Response, int]:
             report_id=report_id,
             candidates=raw_candidates,
         )
+
+    # Trigger escalation/alert check for overdue unaccepted reports (best-effort)
+    try:
+        supabase.escalate_unaccepted_reports(
+            timeout_minutes=int(current_app.config.get("ESCALATION_TIMEOUT_MINUTES", 10)),
+            escalation_radius_km=float(current_app.config.get("ESCALATION_RADIUS_KM", 15.0)),
+        )
+    except Exception as exc:
+        logger.warning("Post-commit escalation check failed: %s", exc)
 
     coarse = persisted.get("coarse_location") or {}
     persisted_images = persisted.get("image_urls")
@@ -151,28 +170,40 @@ def create_report() -> tuple[Response, int]:
         severity=persisted.get("severity"),
         ai_confidence=persisted.get("ai_confidence"),
         is_ai_suggestion=bool(persisted.get("is_ai_suggestion", True)),
+        ai_rescue_brief=persisted.get("ai_rescue_brief") or brief_dict,
         coarse_location=GeoPoint.model_validate(coarse),
         address_label=persisted.get("address_label"),
         status=ReportStatus(persisted.get("status", ReportStatus.PENDING.value)),
         image_urls=image_urls,
+        escalated_at=(
+            str(persisted["escalated_at"]) if persisted.get("escalated_at") is not None else None
+        ),
+        alert_radius_km=(
+            float(persisted["alert_radius_km"])
+            if persisted.get("alert_radius_km") is not None
+            else None
+        ),
         created_at=str(persisted["created_at"]),
     )
 
+    candidates = [DuplicateCandidate.model_validate(c) for c in raw_candidates]
     suggestion = AITriageSuggestion(
         is_ai_suggestion=True,
-        model_status=raw_ai.get("model_status", "degraded_manual_triage"),
-        animal_detected=raw_ai.get("animal_detected"),
-        species=raw_ai.get("species"),
-        species_confidence=raw_ai.get("species_confidence"),
-        condition=raw_ai.get("condition"),
-        condition_confidence=raw_ai.get("condition_confidence"),
-        severity=raw_ai.get("severity"),
-        duplicate_candidates=[DuplicateCandidate.model_validate(c) for c in raw_candidates],
+        model_status=brief.model_status,
+        animal_detected=brief.animal_detected,
+        species=persisted_species,
+        species_confidence=brief.confidence,
+        condition=body.condition,
+        condition_confidence=brief.confidence,
+        severity=brief.urgency,
+        duplicate_candidates=candidates,
     )
 
     response = CreateReportResponse(
         report=summary,
+        ai_rescue_brief=brief,
         ai_triage=suggestion,
+        duplicate_candidates=candidates,
         request_id=get_request_id(),
     )
     return jsonify(response.model_dump()), 201
@@ -231,10 +262,17 @@ def _to_public_summary(row: dict[str, Any]) -> PublicReportSummary:
         severity=row.get("severity"),
         ai_confidence=row.get("ai_confidence"),
         is_ai_suggestion=bool(row.get("is_ai_suggestion", True)),
+        ai_rescue_brief=row.get("ai_rescue_brief"),
         coarse_location=GeoPoint.model_validate(row["coarse_location"]),
         address_label=row.get("address_label"),
         status=ReportStatus(row["status"]),
         image_urls=row.get("image_urls") or [],
+        escalated_at=(
+            str(row["escalated_at"]) if row.get("escalated_at") is not None else None
+        ),
+        alert_radius_km=(
+            float(row["alert_radius_km"]) if row.get("alert_radius_km") is not None else None
+        ),
         created_at=str(row["created_at"]),
     )
 
@@ -248,11 +286,18 @@ def _to_volunteer_detail(row: dict[str, Any]) -> VolunteerReportDetail:
         severity=row.get("severity"),
         ai_confidence=row.get("ai_confidence"),
         is_ai_suggestion=bool(row.get("is_ai_suggestion", True)),
+        ai_rescue_brief=row.get("ai_rescue_brief"),
         coarse_location=GeoPoint.model_validate(row["coarse_location"]),
         exact_location=GeoPoint.model_validate(row["exact_location"]),
         address_label=row.get("address_label"),
         status=ReportStatus(row["status"]),
         image_urls=row.get("image_urls") or [],
+        escalated_at=(
+            str(row["escalated_at"]) if row.get("escalated_at") is not None else None
+        ),
+        alert_radius_km=(
+            float(row["alert_radius_km"]) if row.get("alert_radius_km") is not None else None
+        ),
         created_at=str(row["created_at"]),
         distance_km=row.get("distance_km"),
         priority_score=row.get("priority_score"),
@@ -320,9 +365,64 @@ def list_nearby_reports() -> tuple[Response, int]:
                 400,
             )
 
+    supabase.escalate_unaccepted_reports(
+        timeout_minutes=int(current_app.config.get("ESCALATION_TIMEOUT_MINUTES", 10)),
+        escalation_radius_km=float(current_app.config.get("ESCALATION_RADIUS_KM", 15.0)),
+    )
     rows = supabase.get_nearby_reports(lat=point.lat, lng=point.lng, radius_km=radius_km)
     items = [_to_volunteer_detail(row).model_dump() for row in rows]
     return jsonify({"items": items, "request_id": get_request_id()}), 200
+
+
+@reports_bp.get("/api/my-reports")
+@require_auth
+def list_my_reports() -> tuple[Response, int]:
+    """List reports submitted by the currently authenticated citizen."""
+    page = _parse_int_query_param("page", default=1, minimum=1)
+    per_page = _parse_int_query_param("per_page", default=20, minimum=1, maximum=100)
+    rows, total = get_supabase_client().list_my_reports(
+        reporter_id=g.current_user.id,
+        page=page,
+        per_page=per_page,
+    )
+    items = [_to_public_summary(row) for row in rows]
+    payload = PaginatedReports(
+        items=items,
+        page=page,
+        per_page=per_page,
+        total=total,
+        request_id=get_request_id(),
+    )
+    return jsonify(payload.model_dump()), 200
+
+
+@reports_bp.get("/api/my-cases")
+@require_role("volunteer", "organization", "admin")
+def list_my_cases() -> tuple[Response, int]:
+    """List rescue cases accepted by the currently authenticated verified rescuer."""
+    supabase = get_supabase_client()
+    _ensure_verified_rescuer(supabase, g.current_user.id)
+
+    page = _parse_int_query_param("page", default=1, minimum=1)
+    per_page = _parse_int_query_param("per_page", default=20, minimum=1, maximum=100)
+    rows, total = supabase.list_my_cases(
+        volunteer_id=g.current_user.id,
+        page=page,
+        per_page=per_page,
+    )
+    items = [_to_volunteer_detail(row).model_dump() for row in rows]
+    return (
+        jsonify(
+            {
+                "items": items,
+                "page": page,
+                "per_page": per_page,
+                "total": total,
+                "request_id": get_request_id(),
+            }
+        ),
+        200,
+    )
 
 
 @reports_bp.get("/api/reports/<report_id>")

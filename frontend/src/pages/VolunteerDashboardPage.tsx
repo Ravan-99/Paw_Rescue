@@ -1,20 +1,34 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
+  ArrowRight,
+  Bell,
   CheckCircle2,
   GitMerge,
   HeartHandshake,
   Info,
   MapPin,
+  Navigation,
+  Power,
   RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
   UserPlus,
 } from 'lucide-react';
 import { LeafletMap, type LeafletMapMarker } from '../components/LeafletMap';
+import {
+  ConfidenceBar,
+  EmptyState,
+  PillButton,
+  SeverityChip,
+  SlideToAccept,
+} from '../components/ui';
+import type { SeverityLevel } from '../design/tokens';
 import { useAuth } from '../context/useAuth';
+import { useRealtimeReports } from '../hooks/useRealtimeReports';
+import { useUiStore } from '../stores/uiStore';
 import {
   acceptReport,
   confirmDuplicate,
@@ -22,6 +36,7 @@ import {
   registerVolunteer,
   submitAiFeedback,
   updateReportStatus,
+  updateVolunteerAvailability,
   type AIFeedbackField,
   type ConditionType,
   type DuplicateAction,
@@ -39,9 +54,27 @@ function formatConfidence(value: number | null | undefined): string {
   return `${Math.round(value * 100)}%`;
 }
 
+function getSeverityLevel(value: number | null | undefined): SeverityLevel {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 'moderate';
+  }
+  if (value >= 0.85) return 'critical';
+  if (value >= 0.65) return 'high';
+  if (value >= 0.35) return 'moderate';
+  return 'low';
+}
+
 export function VolunteerDashboardPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { user, session, role, isVolunteerOrAbove } = useAuth();
+  const addToast = useUiStore((s) => s.addToast);
+
+  // Availability & live alert state
+  const [isOnDuty, setIsOnDuty] = useState(true);
+  const [shareLocation, setShareLocation] = useState(true);
+  const [updatingAvailability, setUpdatingAvailability] = useState(false);
+  const [liveAlertReportId, setLiveAlertReportId] = useState<string | null>(null);
 
   // Registration state (for public_user / unverified)
   const [regRole, setRegRole] = useState<'volunteer' | 'organization'>('volunteer');
@@ -125,6 +158,68 @@ export function VolunteerDashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isVolunteerOrAbove]);
 
+  useRealtimeReports({
+    enabled: isVolunteerOrAbove && isOnDuty,
+    onReportChange: (payload) => {
+      if (
+        payload.eventType === 'INSERT' &&
+        payload.new?.status === 'Pending' &&
+        typeof payload.new.id === 'string'
+      ) {
+        setLiveAlertReportId(payload.new.id);
+        addToast({
+          title: t('volunteer.liveAlertTitle'),
+          description: t('volunteer.liveAlertBody'),
+          variant: 'warning',
+        });
+        const r = Number.parseFloat(radiusKm);
+        void loadNearby(
+          parsedCenter.lat,
+          parsedCenter.lng,
+          Number.isFinite(r) && r > 0 ? r : 10,
+        );
+      }
+    },
+  });
+
+  async function handleToggleOnDuty() {
+    const next = !isOnDuty;
+    setIsOnDuty(next);
+    setUpdatingAvailability(true);
+    try {
+      await updateVolunteerAvailability(session?.access_token, {
+        is_on_duty: next,
+        share_location: shareLocation,
+        lat: shareLocation ? parsedCenter.lat : undefined,
+        lng: shareLocation ? parsedCenter.lng : undefined,
+      });
+      setActionMessage(t('volunteer.availabilityUpdated'));
+    } catch {
+      setQueueError(t('volunteer.availabilityError'));
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  }
+
+  async function handleToggleShareLocation() {
+    const next = !shareLocation;
+    setShareLocation(next);
+    setUpdatingAvailability(true);
+    try {
+      await updateVolunteerAvailability(session?.access_token, {
+        is_on_duty: isOnDuty,
+        share_location: next,
+        lat: next ? parsedCenter.lat : undefined,
+        lng: next ? parsedCenter.lng : undefined,
+      });
+      setActionMessage(t('volunteer.availabilityUpdated'));
+    } catch {
+      setQueueError(t('volunteer.availabilityError'));
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  }
+
   function handleUseMyGps() {
     setGpsError(null);
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -176,6 +271,7 @@ export function VolunteerDashboardPage() {
       const message =
         err instanceof Error ? err.message : t('volunteer.acceptErrorFallback');
       setQueueError(message);
+      throw err;
     } finally {
       setAcceptingId(null);
     }
@@ -424,37 +520,53 @@ export function VolunteerDashboardPage() {
   );
 
   return (
-    <div className="report-layout">
-      <section className="card" aria-labelledby="volunteer-heading">
-        <div className="report-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div className="card-icon" aria-hidden="true" style={{ marginBottom: 0 }}>
-              <HeartHandshake size={20} />
+    <div className="mx-auto max-w-5xl space-y-6 pb-8">
+      <section
+        className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+        aria-labelledby="volunteer-heading"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div
+              className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFD60A] text-[#0F0F0F] shrink-0"
+              aria-hidden="true"
+            >
+              <HeartHandshake size={22} />
             </div>
             <div>
-              <h1 id="volunteer-heading" style={{ margin: 0 }}>
+              <h1
+                id="volunteer-heading"
+                className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+              >
                 {t('volunteer.title')}
               </h1>
-              <p>{t('volunteer.subtitle')}</p>
+              <p className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3] mt-0.5">
+                {t('volunteer.subtitle')}
+              </p>
             </div>
           </div>
-          <span className="pill-badge">{t('volunteer.signedInRole', { role })}</span>
+          <span className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-[#FFD60A]/20 border border-[#FFD60A]/50 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
+            {t('volunteer.signedInRole', { role })}
+          </span>
         </div>
 
-        <div className="notice-box info" role="note">
-          <Info size={20} aria-hidden="true" />
+        <div className="notice-box info mt-4" role="note">
+          <Info size={18} aria-hidden="true" />
           <span>{t('volunteer.aiDisclaimer')}</span>
         </div>
 
         {!isVolunteerOrAbove && (
-          <div className="notice-box" role="region" aria-label={t('volunteer.roleNoticeTitle')}>
+          <div className="notice-box mt-3" role="region" aria-label={t('volunteer.roleNoticeTitle')}>
             <ShieldAlert size={20} aria-hidden="true" />
             <div>
               <strong>{t('volunteer.roleNoticeTitle')}</strong>
               <p>{t('volunteer.roleNoticeBody')}</p>
               {!user && (
-                <div className="cta-row" style={{ marginTop: '0.75rem' }}>
-                  <Link to="/auth" className="btn btn-primary">
+                <div className="mt-3">
+                  <Link
+                    to="/auth"
+                    className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#FFD60A] hover:bg-[#EAC300] text-[#0F0F0F] text-sm font-bold shadow-xs transition-colors"
+                  >
                     {t('volunteer.signInCta')}
                   </Link>
                 </div>
@@ -465,11 +577,20 @@ export function VolunteerDashboardPage() {
       </section>
 
       {!isVolunteerOrAbove ? (
-        <section className="card" aria-labelledby="volunteer-register-heading">
-          <h2 id="volunteer-register-heading">
-            <UserPlus size={18} aria-hidden="true" /> {t('volunteer.registerHeading')}
+        user ? (
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm"
+            aria-labelledby="volunteer-register-heading"
+          >
+          <h2
+            id="volunteer-register-heading"
+            className="flex items-center gap-2 text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+          >
+            <UserPlus size={20} aria-hidden="true" /> {t('volunteer.registerHeading')}
           </h2>
-          <p style={{ marginBottom: '1rem' }}>{t('volunteer.registerSubtitle')}</p>
+          <p className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3] mt-1 mb-4">
+            {t('volunteer.registerSubtitle')}
+          </p>
 
           {regPending && (
             <div className="notice-box info" role="status">
@@ -546,31 +667,113 @@ export function VolunteerDashboardPage() {
               </div>
             )}
 
-            <button
+            <PillButton
               type="submit"
-              className="btn btn-primary"
+              variant="yellow"
               disabled={isRegistering}
             >
               {isRegistering
                 ? t('volunteer.registerSubmitting')
                 : t('volunteer.registerSubmit')}
-            </button>
+            </PillButton>
           </form>
         </section>
+        ) : null
       ) : (
         <>
-          <section className="card" aria-labelledby="nearby-controls-heading">
-            <div className="report-header-row">
-              <h2 id="nearby-controls-heading">{t('volunteer.queueHeading')}</h2>
+          {/* On-Duty & Location Sharing + Quick Nav */}
+          <section className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-5 sm:p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                className="btn btn-secondary"
+                role="switch"
+                aria-checked={isOnDuty}
+                disabled={updatingAvailability}
+                onClick={() => void handleToggleOnDuty()}
+                className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  isOnDuty
+                    ? 'bg-[#0F766E] text-white'
+                    : 'bg-[#F4F4F4] dark:bg-[#262626] text-[#5C5C5C] dark:text-[#A3A3A3]'
+                }`}
+              >
+                <Power size={15} aria-hidden="true" />
+                <span>
+                  {isOnDuty
+                    ? t('volunteer.onDutyLabel')
+                    : t('volunteer.offDutyLabel')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shareLocation}
+                disabled={updatingAvailability}
+                onClick={() => void handleToggleShareLocation()}
+                className={`inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                  shareLocation
+                    ? 'bg-[#FFD60A] text-[#0F0F0F]'
+                    : 'bg-[#F4F4F4] dark:bg-[#262626] text-[#5C5C5C] dark:text-[#A3A3A3]'
+                }`}
+              >
+                <Navigation size={15} aria-hidden="true" />
+                <span>{t('volunteer.shareLocationLabel')}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/my-cases">
+                <PillButton variant="white" size="sm">
+                  {t('volunteer.myCasesLink')}
+                </PillButton>
+              </Link>
+              {role === 'admin' && (
+                <Link to="/admin">
+                  <PillButton variant="black" size="sm">
+                    {t('volunteer.adminLink')}
+                  </PillButton>
+                </Link>
+              )}
+            </div>
+          </section>
+
+          {liveAlertReportId && (
+            <div
+              role="status"
+              className="rounded-2xl bg-[#FFF7CC] dark:bg-[#451A03] border border-[#FFD60A] p-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 text-xs font-bold text-[#0F0F0F] dark:text-[#FCD34D]">
+                <Bell size={16} aria-hidden="true" />
+                <span>{t('volunteer.liveAlertTitle')}</span>
+              </div>
+              <Link to={`/cases/${liveAlertReportId}`}>
+                <PillButton variant="yellow" size="sm">
+                  <span>{t('volunteer.viewCase')}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </PillButton>
+              </Link>
+            </div>
+          )}
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm space-y-4"
+            aria-labelledby="nearby-controls-heading"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2
+                id="nearby-controls-heading"
+                className="text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+              >
+                {t('volunteer.queueHeading')}
+              </h2>
+              <PillButton
+                type="button"
+                variant="white"
                 onClick={handleUseMyGps}
                 disabled={isLocating}
               >
                 <MapPin size={16} aria-hidden="true" />
                 {isLocating ? t('report.locating') : t('report.useMyGps')}
-              </button>
+              </PillButton>
             </div>
 
             {gpsError && (
@@ -618,29 +821,40 @@ export function VolunteerDashboardPage() {
               </div>
 
               <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                <button
+                <PillButton
                   type="submit"
-                  className="btn btn-primary"
+                  variant="yellow"
                   disabled={loadingQueue}
                 >
                   <RefreshCw size={16} aria-hidden="true" />
                   {loadingQueue
                     ? t('volunteer.loadingQueue')
                     : t('volunteer.refreshQueue')}
-                </button>
+                </PillButton>
               </div>
             </form>
 
-            <LeafletMap
-              center={parsedCenter}
-              markers={markers}
-              ariaLabel={t('volunteer.mapAriaLabel')}
-              height="320px"
-            />
+            <div className="rounded-[24px] overflow-hidden border border-[#E5E5E5] dark:border-[#2E2E2E]">
+              <LeafletMap
+                center={parsedCenter}
+                markers={markers}
+                onMarkerClick={(markerId) => navigate(`/cases/${markerId}`)}
+                ariaLabel={t('volunteer.mapAriaLabel')}
+                height="320px"
+              />
+            </div>
           </section>
 
-          <section className="card" aria-labelledby="nearby-list-heading">
-            <h2 id="nearby-list-heading">{t('volunteer.rankedCasesHeading')}</h2>
+          <section
+            className="rounded-[30px] bg-white dark:bg-[#1C1C1C] border border-[#E5E5E5] dark:border-[#2E2E2E] p-6 sm:p-8 shadow-sm space-y-4"
+            aria-labelledby="nearby-list-heading"
+          >
+            <h2
+              id="nearby-list-heading"
+              className="text-xl font-extrabold tracking-tight text-[#0F0F0F] dark:text-white"
+            >
+              {t('volunteer.rankedCasesHeading')}
+            </h2>
 
             {actionMessage && (
               <div className="notice-box info" role="status">
@@ -657,33 +871,61 @@ export function VolunteerDashboardPage() {
             )}
 
             {loadingQueue ? (
-              <p role="status">{t('volunteer.loadingQueue')}</p>
+              <p role="status" className="text-sm text-[#5C5C5C] dark:text-[#A3A3A3]">
+                {t('volunteer.loadingQueue')}
+              </p>
             ) : reports.length === 0 ? (
-              <p>{t('volunteer.emptyQueue')}</p>
+              <EmptyState
+                title={t('volunteer.emptyQueue')}
+                description={t('volunteer.subtitle')}
+              />
             ) : (
-              <ul className="checklist" aria-label={t('volunteer.rankedCasesHeading')}>
+              <ul className="space-y-4" aria-label={t('volunteer.rankedCasesHeading')}>
                 {reports.map((report) => {
                   const isPending = report.status === 'Pending';
                   const isAccepting = acceptingId === report.id;
                   return (
-                    <li key={report.id} className="report-list-item">
-                      <div className="report-header-row" style={{ marginBottom: '0.4rem' }}>
-                        <strong>
-                          {t(`report.conditions.${report.condition}`, {
-                            defaultValue: report.condition,
-                          })}
-                          {report.species ? ` — ${report.species}` : ''}
-                        </strong>
-                        <div className="size-badges">
-                          <span className="size-badge">{report.status}</span>
+                    <li
+                      key={report.id}
+                      className="rounded-[24px] bg-[#FAFAFA] dark:bg-[#141414] border border-[#E5E5E5] dark:border-[#2E2E2E] p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SeverityChip severity={getSeverityLevel(report.severity)} />
+                          <strong className="text-base font-bold text-[#0F0F0F] dark:text-white">
+                            {t(`report.conditions.${report.condition}`, {
+                              defaultValue: report.condition,
+                            })}
+                            {report.species ? ` — ${report.species}` : ''}
+                          </strong>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {report.escalated_at && (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#991B1B] text-xs font-bold">
+                              {t('volunteer.escalatedBadge')}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#0F0F0F] text-white dark:bg-white dark:text-[#0F0F0F] text-xs font-bold">
+                            {report.status}
+                          </span>
                           {report.is_ai_suggestion && (
-                            <span className="pill-badge">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FFD60A]/25 border border-[#FFD60A]/60 text-xs font-bold text-[#0F0F0F] dark:text-[#FFD60A]">
                               {t('report.aiBadge')} ·{' '}
                               {formatConfidence(report.ai_confidence)}
                             </span>
                           )}
                         </div>
                       </div>
+
+                      {typeof report.ai_confidence === 'number' && (
+                        <div className="mb-3 max-w-xs">
+                          <ConfidenceBar
+                            value={report.ai_confidence}
+                            label={t('report.aiConfidence')}
+                            badgeText={t('report.aiBadge')}
+                          />
+                        </div>
+                      )}
 
                       {report.description && (
                         <p style={{ marginBottom: '0.5rem' }}>{report.description}</p>
@@ -729,23 +971,27 @@ export function VolunteerDashboardPage() {
                         </p>
                       )}
 
-                      <div className="cta-row" style={{ marginTop: '0.5rem' }}>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          disabled={!isPending || isAccepting}
-                          onClick={() => void handleAcceptRescue(report.id)}
-                        >
-                          {isAccepting
-                            ? t('volunteer.accepting')
-                            : isPending
-                              ? t('volunteer.acceptRescue')
-                              : report.status}
-                        </button>
+                      <div className="flex flex-wrap items-center gap-3 mt-3">
+                        {isPending ? (
+                          <SlideToAccept
+                            label={
+                              isAccepting
+                                ? t('volunteer.accepting')
+                                : t('volunteer.acceptRescue')
+                            }
+                            acceptedLabel={report.status}
+                            disabled={isAccepting}
+                            onAccept={() => handleAcceptRescue(report.id)}
+                          />
+                        ) : (
+                          <PillButton type="button" variant="white" disabled>
+                            {report.status}
+                          </PillButton>
+                        )}
 
-                        <button
+                        <PillButton
                           type="button"
-                          className="btn btn-secondary"
+                          variant="white"
                           aria-expanded={expandedAiId === report.id}
                           onClick={() => handleToggleAiPanel(report)}
                         >
@@ -753,7 +999,14 @@ export function VolunteerDashboardPage() {
                           {expandedAiId === report.id
                             ? t('volunteer.aiOverrideClose')
                             : t('volunteer.aiOverrideToggle')}
-                        </button>
+                        </PillButton>
+
+                        <Link to={`/cases/${report.id}`}>
+                          <PillButton type="button" variant="yellow" size="sm">
+                            <span>{t('volunteer.openCaseDetail')}</span>
+                            <ArrowRight size={15} aria-hidden="true" />
+                          </PillButton>
+                        </Link>
                       </div>
 
                       {(report.status === 'Accepted' ||

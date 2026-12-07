@@ -10,15 +10,16 @@ health_bp = Blueprint("health", __name__)
 
 @health_bp.get("/api/health")
 def health_check() -> tuple[Response, int]:
-    """Return service health and AI model load status."""
-    ai_loaded = bool(current_app.config.get("AI_LOADED", False)) or (
-        get_ai_triage_service().is_loaded()
+    """Return service health and Gemini AI configuration status."""
+    ai_configured = bool(current_app.config.get("GEMINI_API_KEY")) or (
+        get_ai_triage_service().is_configured()
     )
     return (
         jsonify(
             {
                 "status": "ok",
-                "ai_loaded": ai_loaded,
+                "ai_provider": "gemini",
+                "ai_configured": ai_configured,
                 "request_id": get_request_id(),
             }
         ),
