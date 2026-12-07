@@ -387,7 +387,11 @@
     "demoBadge": "ডেমো",
     "waitingMinutes": "{{count}} মি.",
     "waitingHours": "{{count}} ঘ.",
-    "trackCase": "ট্র্যাক করুন"
+    "trackCase": "ট্র্যাক করুন",
+    "locateMe": "আমার জিপিএস অবস্থানে যান",
+    "gpsActive": "জিপিএস চালু",
+    "etaValue": "~{{min}} মি. · {{km}} কিমি",
+    "liveTrackingActive": "লাইভ ট্র্যাকিং চালু"
   },
   "volunteer": {
     "title": "স্বেচ্ছাসেবক ড্যাশবোর্ড",

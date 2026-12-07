@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   Clock,
   Info,
+  LocateFixed,
   MapPin,
   MoreVertical,
   Navigation,
@@ -28,6 +29,7 @@ import {
 import { useAuth } from '../context/useAuth';
 import { DEMO_MOCK_CASES } from '../data/mockCases';
 import { useRealtimeReports } from '../hooks/useRealtimeReports';
+import { fetchRoadRoute, type RouteSummary } from '../lib/routing';
 import {
   fetchPublicReports,
   type GeoPoint,
@@ -107,6 +109,9 @@ export function MapPage() {
   const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState<boolean>(false);
+  const [userLocation, setUserLocation] = useState<GeoPoint | null>(null);
+  const [centerOverride, setCenterOverride] = useState<GeoPoint | null>(null);
+  const [routeSummary, setRouteSummary] = useState<RouteSummary | null>(null);
 
   const loadReports = useCallback(
     async (filter: StatusFilter) => {
@@ -148,15 +153,69 @@ export function MapPage() {
   }, [loadReports, statusFilter]);
 
   const { isLive, isConfigured: isRealtimeConfigured } = useRealtimeReports({
-    onReportChange: () => {
+    onReportChange: (payload) => {
+      const updated = payload.new as { id?: string; status?: string } | null;
+      if (updated?.id && typeof updated.status === 'string') {
+        setReports((prev) =>
+          prev.map((r) =>
+            r.id === updated.id ? { ...r, status: updated.status! } : r,
+          ),
+        );
+      }
       void loadReports(statusFilter);
     },
   });
+
+  // Live GPS tracking (watchPosition) for Uber-style user dot & live routing
+  useEffect(() => {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.geolocation ||
+      typeof navigator.geolocation.watchPosition !== 'function'
+    ) {
+      return;
+    }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+      },
+      () => {
+        // Silently keep Dhaka anchor fallback if GPS is denied
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 10_000 },
+    );
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, []);
 
   const activeReport = useMemo(() => {
     if (reports.length === 0) return null;
     return reports.find((r) => r.id === selectedId) ?? reports[0];
   }, [reports, selectedId]);
+
+  const routeOrigin = userLocation ?? DHAKA_ANCHOR;
+
+  useEffect(() => {
+    if (!activeReport) {
+      setRouteSummary(null);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchRoadRoute(
+      routeOrigin,
+      activeReport.coarse_location,
+      controller.signal,
+    ).then((res) => {
+      if (!controller.signal.aborted) {
+        setRouteSummary(res);
+      }
+    });
+    return () => controller.abort();
+  }, [activeReport, routeOrigin]);
 
   const markers: LeafletMapMarker[] = useMemo(
     () =>
@@ -184,6 +243,9 @@ export function MapPage() {
   );
 
   const mapCenter = useMemo(() => {
+    if (centerOverride) {
+      return centerOverride;
+    }
     if (activeReport) {
       return activeReport.coarse_location;
     }
@@ -191,17 +253,24 @@ export function MapPage() {
       return reports[0].coarse_location;
     }
     return DHAKA_ANCHOR;
-  }, [activeReport, reports]);
+  }, [centerOverride, activeReport, reports]);
 
   const routePoints: GeoPoint[] = useMemo(() => {
+    if (routeSummary?.points?.length) {
+      return routeSummary.points;
+    }
     if (!activeReport) return [];
     const target = activeReport.coarse_location;
     const mid: GeoPoint = {
-      lat: (DHAKA_ANCHOR.lat + target.lat) / 2 + 0.004,
-      lng: (DHAKA_ANCHOR.lng + target.lng) / 2 - 0.003,
+      lat: (routeOrigin.lat + target.lat) / 2 + 0.004,
+      lng: (routeOrigin.lng + target.lng) / 2 - 0.003,
     };
-    return [DHAKA_ANCHOR, mid, target];
-  }, [activeReport]);
+    return [routeOrigin, mid, target];
+  }, [routeSummary, activeReport, routeOrigin]);
+
+  const isLiveTrackingCase =
+    activeReport?.status === 'Accepted' ||
+    activeReport?.status === 'In Progress';
 
   return (
     <div className="relative w-full h-[calc(100vh-4rem)] min-h-[620px] bg-[#0F0F0F] overflow-hidden flex flex-col justify-between">
@@ -214,7 +283,16 @@ export function MapPage() {
           markers={markers}
           activeMarkerId={activeReport?.id ?? null}
           routePoints={routePoints}
-          onMarkerClick={(id) => setSelectedId(id)}
+          userLocation={userLocation}
+          liveBeacon={
+            isVolunteerOrAbove && isLiveTrackingCase && userLocation
+              ? { ...userLocation, label: t('map.liveTrackingActive') }
+              : null
+          }
+          onMarkerClick={(id) => {
+            setCenterOverride(null);
+            setSelectedId(id);
+          }}
           ariaLabel={t('map.mapAriaLabel')}
           height="100%"
           className="!m-0 h-full [&_.leaflet-map-container]:!h-full [&_.leaflet-map-container]:!rounded-none [&_.leaflet-map-container]:!border-0"
@@ -269,6 +347,20 @@ export function MapPage() {
                   ? t('map.realtimeConnecting')
                   : t('map.realtimeOffline')}
             </span>
+
+            <button
+              type="button"
+              onClick={() => setCenterOverride(userLocation ?? DHAKA_ANCHOR)}
+              aria-label={t('map.locateMe')}
+              title={t('map.locateMe')}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#1C1C1C]/90 backdrop-blur-md border border-white/15 text-white hover:bg-[#262626] transition-colors shadow-lg cursor-pointer"
+            >
+              <LocateFixed
+                size={16}
+                className={userLocation ? 'text-[#3B82F6]' : 'text-white'}
+                aria-hidden="true"
+              />
+            </button>
 
             <button
               type="button"
@@ -355,6 +447,13 @@ export function MapPage() {
                   {activeReport.species ? ` · ${activeReport.species}` : ''}
                 </span>
 
+                {isLiveTrackingCase && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    {t('map.liveTrackingActive')}
+                  </span>
+                )}
+
                 {activeReport.is_ai_suggestion && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F4F4] dark:bg-[#262626] text-[11px] font-semibold text-[#5C5C5C] dark:text-[#A3A3A3]">
                     <Sparkles size={11} aria-hidden="true" />
@@ -403,7 +502,12 @@ export function MapPage() {
                     {t('map.distanceTile')}
                   </p>
                   <p className="text-xs font-bold text-[#0F0F0F] dark:text-white truncate">
-                    {`${activeReport.coarse_location.lat.toFixed(3)}, ${activeReport.coarse_location.lng.toFixed(3)}`}
+                    {routeSummary
+                      ? t('map.etaValue', {
+                          min: routeSummary.durationMin,
+                          km: routeSummary.distanceKm,
+                        })
+                      : `${activeReport.coarse_location.lat.toFixed(3)}, ${activeReport.coarse_location.lng.toFixed(3)}`}
                   </p>
                 </div>
               </div>

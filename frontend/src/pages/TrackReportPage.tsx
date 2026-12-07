@@ -17,6 +17,7 @@ import {
   StatusTimeline,
   type StatusTimelineStep,
 } from '../components/ui';
+import { LeafletMap } from '../components/LeafletMap';
 import type { SeverityLevel } from '../design/tokens';
 import { useAuth } from '../context/useAuth';
 import { useRealtimeReports } from '../hooks/useRealtimeReports';
@@ -209,6 +210,28 @@ export function TrackReportPage() {
                 currentStatus={report.status}
                 steps={timelineSteps}
                 orientation="horizontal"
+              />
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] dark:border-[#2E2E2E]">
+              <LeafletMap
+                variant="dark"
+                center={report.coarse_location}
+                zoom={14}
+                activeMarkerId={report.id}
+                markers={[
+                  {
+                    id: report.id,
+                    lat: report.coarse_location.lat,
+                    lng: report.coarse_location.lng,
+                    title: report.species || t('report.aiUnknown'),
+                    subtitle: report.address_label ?? undefined,
+                    status: report.status,
+                  },
+                ]}
+                height="240px"
+                ariaLabel={t('map.mapAriaLabel')}
+                className="!m-0 [&_.leaflet-map-container]:!rounded-none [&_.leaflet-map-container]:!border-0"
               />
             </div>
 

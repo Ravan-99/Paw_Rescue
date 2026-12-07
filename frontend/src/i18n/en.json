@@ -387,7 +387,11 @@
     "demoBadge": "Demo",
     "waitingMinutes": "{{count}}m",
     "waitingHours": "{{count}}h",
-    "trackCase": "Track case"
+    "trackCase": "Track case",
+    "locateMe": "Center on my GPS location",
+    "gpsActive": "GPS live",
+    "etaValue": "~{{min}} min · {{km}} km",
+    "liveTrackingActive": "Live tracking active"
   },
   "volunteer": {
     "title": "Volunteer Dashboard",

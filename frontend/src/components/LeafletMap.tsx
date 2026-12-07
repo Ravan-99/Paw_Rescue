@@ -22,6 +22,8 @@ export interface LeafletMapProps {
   onMarkerClick?: (markerId: string) => void;
   activeMarkerId?: string | null;
   routePoints?: GeoPoint[];
+  userLocation?: GeoPoint | null;
+  liveBeacon?: { lat: number; lng: number; label?: string } | null;
   variant?: 'light' | 'dark';
   ariaLabel?: string;
   height?: string;
@@ -65,6 +67,8 @@ export function LeafletMap({
   onMarkerClick,
   activeMarkerId = null,
   routePoints = [],
+  userLocation = null,
+  liveBeacon = null,
   variant = 'light',
   ariaLabel = 'Interactive map',
   height = '360px',
@@ -76,6 +80,7 @@ export function LeafletMap({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const pickerLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const liveLayerRef = useRef<L.LayerGroup | null>(null);
   const onLocationSelectRef = useRef(onLocationSelect);
   const onMarkerClickRef = useRef(onMarkerClick);
 
@@ -118,6 +123,7 @@ export function LeafletMap({
       routeLayerRef.current = L.layerGroup().addTo(map);
       markersLayerRef.current = L.layerGroup().addTo(map);
       pickerLayerRef.current = L.layerGroup().addTo(map);
+      liveLayerRef.current = L.layerGroup().addTo(map);
 
       map.on('click', (event: L.LeafletMouseEvent) => {
         if (onLocationSelectRef.current) {
@@ -143,6 +149,7 @@ export function LeafletMap({
       markersLayerRef.current = null;
       pickerLayerRef.current = null;
       routeLayerRef.current = null;
+      liveLayerRef.current = null;
     };
     // Initialize map once; center/zoom/variant updates are handled in separate effects
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,11 +171,68 @@ export function LeafletMap({
     const map = mapRef.current;
     if (!map) return;
     try {
-      map.setView([center.lat, center.lng], zoom);
+      map.setView([center.lat, center.lng], zoom, { animate: true });
     } catch {
       // ignore in jsdom
     }
   }, [center.lat, center.lng, zoom]);
+
+  useEffect(() => {
+    const layer = liveLayerRef.current;
+    if (!layer) return;
+
+    try {
+      layer.clearLayers();
+      if (
+        userLocation &&
+        Number.isFinite(userLocation.lat) &&
+        Number.isFinite(userLocation.lng)
+      ) {
+        // Uber-style live user blue halo + core dot
+        L.circleMarker([userLocation.lat, userLocation.lng], {
+          radius: 18,
+          color: '#3B82F6',
+          fillColor: '#3B82F6',
+          fillOpacity: 0.18,
+          weight: 1,
+        }).addTo(layer);
+        L.circleMarker([userLocation.lat, userLocation.lng], {
+          radius: 7,
+          color: '#FFFFFF',
+          fillColor: '#2563EB',
+          fillOpacity: 1,
+          weight: 2.5,
+        }).addTo(layer);
+      }
+
+      if (
+        liveBeacon &&
+        Number.isFinite(liveBeacon.lat) &&
+        Number.isFinite(liveBeacon.lng)
+      ) {
+        L.circleMarker([liveBeacon.lat, liveBeacon.lng], {
+          radius: 20,
+          color: '#10B981',
+          fillColor: '#10B981',
+          fillOpacity: 0.2,
+          weight: 1.5,
+        }).addTo(layer);
+        const beacon = L.circleMarker([liveBeacon.lat, liveBeacon.lng], {
+          radius: 8,
+          color: '#FFFFFF',
+          fillColor: '#10B981',
+          fillOpacity: 1,
+          weight: 2.5,
+        });
+        if (liveBeacon.label) {
+          beacon.bindPopup(`<strong>${escapeHtml(liveBeacon.label)}</strong>`);
+        }
+        beacon.addTo(layer);
+      }
+    } catch {
+      // ignore in jsdom
+    }
+  }, [userLocation, liveBeacon]);
 
   useEffect(() => {
     const layer = markersLayerRef.current;
