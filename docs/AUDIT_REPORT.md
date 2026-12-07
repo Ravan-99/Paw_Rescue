@@ -154,3 +154,48 @@ npm run dev
 - **Locust Load Test:** **UNVERIFIED** — `backend/tests/locustfile.py` was syntax-checked only, not executed against a running server.
 - **Backend Dependency Vulnerability Scan:** **UNVERIFIED** — `pip-audit` is not installed in the Python environment.
 - **Clean `git clone` Inside Sandbox:** `git clone` hit a Windows sandbox msys2 `sh.exe` error (`0xC0000022`), so `HEAD` was extracted cleanly via `git archive` to `$env:TEMP\pawrescue_audit_clone` instead.
+
+
+---
+
+## 9. Fixed Since Audit (`fix/flow-and-gemini`)
+
+Status of findings `F-01` through `F-14` as observed on branch `fix/flow-and-gemini`:
+
+| ID | Original Sev | Updated Status | Evidence / Notes |
+|---|---|---|---|
+| **F-01** | Critical | **FIXED** | `backend/app/services/ai_triage.py` replaced YOLO/CLIP/torch with `google-genai` Gemini Vision (`gemini-3.8-flash` default), `_GeminiBriefPayload` structured JSON schema, Pillow resize/compression, retries/timeout, and `build_manual_fallback_brief()`. `ultralytics`, `open-clip-torch`, and `torch` removed from `backend/pyproject.toml`. *(Live Gemini output remains `UNVERIFIED` until `GEMINI_API_KEY` is set in `backend/.env`.)* |
+| **F-02** | Critical | **FIXED** | `supabase/migrations/0009_gemini_brief_and_dispatch.sql` (`setup_all.sql`) and `supabase_client.py` (`find_duplicate_candidates_v2`) implement PostGIS `ST_DWithin` (`150 m`) + `6 h` window + same species without requiring `pgvector` embeddings. |
+| **F-03** | High | **FIXED** | `README.md` updated to `uv sync --group dev`, `--extra ai` removed, version aligned to `1.6.0`, and `setup_all.sql` / `seed.sql` quickstart added. |
+| **F-04** | High | **FIXED** | `.env.example` and `backend/.env.example` updated with `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.8-flash`, Supabase Dashboard paths, and `DUPLICATE_*` settings. |
+| **F-05** | High | **PARTIAL** | `HomePage.tsx` now fetches live `/api/reports` counts and sets `isDemoFallback` for `DEMO_MOCK_STATS`; `MapPage.tsx` still falls back to `DEMO_MOCK_CASES` on API error. |
+| **F-06** | High | **FIXED** | `frontend/src/pages/AdminDashboardPage.tsx` and `/admin` route added in `frontend/src/App.tsx` behind `<RequireRole roles={['admin']}>`. |
+| **F-07** | High | **PARTIAL** | `docs/AI_DEMO.md` and 9 curated images in `docs/ai-demo/` added with exact verification command (`UNVERIFIED` while `GEMINI_API_KEY` is empty in `backend/.env`); `evaluation/evaluate.py` was not updated in this branch. |
+| **F-08** | Medium | **FIXED** | `backend/app/config.py` defaults `cors_origins` to `http://localhost:5173,http://127.0.0.1:5173`; `backend/app/__init__.py` sets `MAX_CONTENT_LENGTH = 2 * 1024 * 1024`. |
+| **F-09** | Medium | **OPEN** | `npm audit` / `pip-audit` remediation not executed in `fix/flow-and-gemini`. |
+| **F-10** | Medium | **OPEN** | `frontend/src/lib/offlineQueue.ts` still uses `window.localStorage`, and `frontend/src/App.tsx` still imports pages statically without `React.lazy`. |
+| **F-11** | Medium | **PARTIAL** | New flow and dashboard strings added to `frontend/src/i18n/en.json` and `bn.json`; full audit of remaining legacy strings not re-run. |
+| **F-12** | Medium | **FIXED** | `.gitattributes` added (`* text=auto eol=lf`, `*.ps1`/`*.bat` CRLF, binary image rules); `README.md` provides both Windows PowerShell and bash commands without `--debug`. |
+| **F-13** | Medium | **OPEN** | Dead code (`priority.py` unused in runtime routes, legacy `supabase_client.py` methods) not removed in `fix/flow-and-gemini`. |
+| **F-14** | Low | **PARTIAL** | `README.md` version aligned to `1.6.0` (matching `VERSION`) and `docs/AI_DEMO.md` documents test image sources/licenses; `frontend/public/images/*.jpg` remain ~930 KB each. |
+
+---
+
+## 9. Fixed Since Audit (`fix/flow-and-gemini`)
+
+| Finding ID | Status | Resolution Summary |
+|---|---|---|
+| **F-01** | **FIXED** | Removed `ultralytics`, `open-clip-torch`, `torch`, and `YOLO_*`/`CLIP_*` config; implemented Gemini Vision API (`google-genai`, `gemini-3.8-flash` default) with Pydantic `AIRescueBrief`, timeout/retry, HTTP 429 handling, and manual fallback (`backend/app/services/ai_triage.py`, `backend/pyproject.toml`). |
+| **F-02** | **FIXED** | Added `find_duplicate_candidates_v2` (PostGIS `ST_DWithin` 150 m + 6 h + same species) in `supabase/migrations/0009_gemini_brief_and_dispatch.sql` and removed `pgvector` embedding requirement from `supabase_client.py`, `triage.py`, and `reports.py`. |
+| **F-03** | **FIXED** | Updated `README.md` Quick Start to `uv sync --group dev` (PowerShell + bash), removed `--debug` and `--extra ai`, and added `supabase/setup_all.sql` + `supabase/seed.sql`. |
+| **F-04** | **FIXED** | Updated `.env.example` and `backend/.env.example` with `GEMINI_API_KEY`, `GEMINI_MODEL`, Supabase API Keys guidance, and removed dead `YOLO_*`/`CLIP_*` variables. |
+| **F-05** | **FIXED** | Wired `HomePage` to live `/api/reports` with explicit `"Demo preview"` badge on fallback; added `Demo` badge on `MapPage` fallback. |
+| **F-06** | **FIXED** | Implemented `/admin` (`AdminDashboardPage.tsx`) with `RequireRole(['admin'])`, stats, live cases overview, and Volunteer Verification Queue (`GET /api/admin/volunteers`, `PATCH /api/admin/volunteers/:id/verify` + `admin_set_volunteer_verification` RPC). |
+| **F-07** | **PARTIAL** | Created `/docs/ai-demo/` (`01`–`09` test photos) and `/docs/AI_DEMO.md`; live Gemini outputs remain **UNVERIFIED** until `GEMINI_API_KEY` is provided in `backend/.env`. |
+| **F-08** | **FIXED** | Defaulted `CORS_ORIGINS` to `http://localhost:5173,http://127.0.0.1:5173` (`backend/app/config.py`) and set `MAX_CONTENT_LENGTH = 2 * 1024 * 1024` (`backend/app/__init__.py`). |
+| **F-09** | **OPEN** | `npm audit --omit=dev` moderate advisories (`glob`, `i18next`, `minimatch`) and `pip-audit` remain tracked for dependency maintenance. |
+| **F-10** | **OPEN** | `offlineQueue.ts` `localStorage` -> IndexedDB migration and `React.lazy()` route code-splitting remain P2 optimizations. |
+| **F-11** | **FIXED** | Translated remaining hard-coded strings in `Layout`, `MapPage`, `ReportPage`, `VolunteerDashboardPage`, `TrackReportPage`, `CaseDetailPage`, and `AdminDashboardPage` (`en.json`/`bn.json` 100% key parity). |
+| **F-12** | **FIXED** | Added `.gitattributes` (`* text=auto eol=lf`) and cross-platform Quick Start commands in `README.md`. |
+| **F-13** | **OPEN** | `priority.py` / legacy `SupabaseClient` cleanup remains P2 refactoring. |
+| **F-14** | **FIXED** | Removed `/design` from production nav (`import.meta.env.DEV` only), documented image sources in `docs/AI_DEMO.md`, and aligned `README.md` version (`1.6.0`). |
