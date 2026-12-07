@@ -557,4 +557,55 @@ test.describe('PawRescue End-to-End Flows', () => {
     await page.goto(`/track/${REPORT_ID}`);
     await expect(page.getByText('Rescued').first()).toBeVisible();
   });
+
+  test('5. navbar keyboard navigation (menu ArrowDown/Esc) and mobile floating bottom bar', async ({
+    page,
+  }) => {
+    await seedSession(page, {
+      id: 'citizen-e2e-nav',
+      email: 'citizen@pawrescue.org',
+      role: 'public_user',
+      fullName: 'Amina Rahman',
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], total: 0 }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/home');
+
+    const accountBtn = page.getByRole('button', { name: 'Account menu' });
+    await accountBtn.focus();
+    await accountBtn.press('Enter');
+    await expect(page.getByRole('menu', { name: 'Account menu' })).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: /Profile & Account/i }),
+    ).toBeFocused();
+
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: /About \/ Welcome/i }),
+    ).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Account menu' })).toBeHidden();
+    await expect(accountBtn).toBeFocused();
+
+    // Mobile floating bottom bar at 375px
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobileNav = page.getByRole('navigation', {
+      name: 'Primary mobile navigation',
+    });
+    await expect(mobileNav).toBeVisible();
+    await expect(
+      mobileNav.getByRole('button', { name: 'Report an animal' }),
+    ).toBeVisible();
+  });
 });

@@ -48,15 +48,16 @@ describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
       }),
     ).toBeInTheDocument();
 
+    const main = screen.getByRole('main');
     expect(
-      screen.getByRole('link', { name: /report an animal/i }),
+      within(main).getByRole('link', { name: /report an animal/i }),
     ).toHaveAttribute('href', '/report');
     expect(
       screen.getByRole('link', { name: /see the live map/i }),
     ).toHaveAttribute('href', '/map');
   });
 
-  it('provides accessible role-based citizen navigation links without /design', async () => {
+  it('provides accessible role-based logged-out navigation links without /my-reports or /design', async () => {
     renderApp(['/home']);
 
     expect(
@@ -64,16 +65,16 @@ describe('PawRescue PWA v2.0 Landing, Splash Gate & Navigation', () => {
     ).toHaveAttribute('href', '#main-content');
 
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
-    expect(within(nav).getByRole('link', { name: /^home$/i })).toHaveAttribute(
-      'href',
-      '/home',
-    );
     expect(
       within(nav).getByRole('link', { name: /live map/i }),
     ).toHaveAttribute('href', '/map');
     expect(
-      within(nav).getByRole('link', { name: /my reports/i }),
-    ).toHaveAttribute('href', '/my-reports');
+      within(nav).getByRole('link', { name: /how it works/i }),
+    ).toHaveAttribute('href', '/home#how-it-works');
+    expect(
+      within(nav).getByRole('link', { name: /volunteer/i }),
+    ).toHaveAttribute('href', '/auth?mode=signup&role=volunteer');
+    expect(within(nav).queryByRole('link', { name: /my reports/i })).toBeNull();
     expect(within(nav).queryByRole('link', { name: /design/i })).toBeNull();
   });
 
