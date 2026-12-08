@@ -16,10 +16,12 @@ from app.errors import APIError, build_error_response, get_request_id
 
 limiter = Limiter(key_func=get_remote_address)
 
+from app.routes.account import account_bp  # noqa: E402
 from app.routes.duplicates import duplicates_bp  # noqa: E402
 from app.routes.geocode import geocode_bp  # noqa: E402
 from app.routes.health import health_bp  # noqa: E402
 from app.routes.reports import reports_bp  # noqa: E402
+from app.routes.routing import routing_bp  # noqa: E402
 from app.routes.triage import triage_bp  # noqa: E402
 from app.routes.volunteers import volunteers_bp  # noqa: E402
 
@@ -55,6 +57,8 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         AI_LOADED=False,
         LOG_LEVEL=settings.log_level,
         NOMINATIM_USER_AGENT=settings.nominatim_user_agent,
+        ORS_API_KEY=settings.ors_api_key,
+        ROUTING_CACHE_TTL_SECONDS=settings.routing_cache_ttl_seconds,
     )
 
     if test_config:
@@ -70,7 +74,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.register_blueprint(reports_bp)
     app.register_blueprint(volunteers_bp)
     app.register_blueprint(geocode_bp)
+    app.register_blueprint(routing_bp)
     app.register_blueprint(duplicates_bp)
+    app.register_blueprint(account_bp)
 
     return app
 

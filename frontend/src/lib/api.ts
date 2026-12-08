@@ -2,6 +2,52 @@ import { supabase } from './supabase';
 
 export type ConditionType = 'injured' | 'sick' | 'abandoned' | 'needs_assistance';
 
+export type TransportMode = 'walking' | 'bike' | 'car' | 'rickshaw';
+
+export interface VolunteerLiveLocationSnapshot {
+  case_id: string;
+  volunteer_id: string;
+  lat: number;
+  lng: number;
+  heading?: number | null;
+  speed?: number | null;
+  accuracy?: number | null;
+  transport_mode: TransportMode;
+  is_paused: boolean;
+  arrived_at?: string | null;
+  client_ts: string;
+  updated_at: string;
+}
+
+export interface AssignedVolunteerPublicInfo {
+  id: string;
+  first_name: string;
+  is_verified: boolean;
+  role?: string | null;
+}
+
+export interface LiveStateResponse {
+  report_id: string;
+  status: ReportStatus;
+  coarse_location: GeoPoint;
+  exact_location?: GeoPoint | null;
+  assigned_volunteer?: AssignedVolunteerPublicInfo | null;
+  live_location?: VolunteerLiveLocationSnapshot | null;
+  request_id?: string;
+}
+
+export interface LiveLocationUpdatePayload {
+  lat: number;
+  lng: number;
+  heading?: number | null;
+  speed?: number | null;
+  accuracy?: number | null;
+  transport_mode?: TransportMode;
+  is_paused?: boolean;
+  arrived?: boolean;
+  client_ts?: string;
+}
+
 export type ReportStatus =
   | 'Pending'
   | 'Accepted'
@@ -117,6 +163,7 @@ export interface VolunteerProfile {
   id: string;
   role: string;
   full_name: string;
+  email?: string | null;
   phone?: string | null;
   organization_name?: string | null;
   area?: string | null;
@@ -624,6 +671,26 @@ export interface VolunteerAvailabilityRequest {
   lng?: number;
 }
 
+export async function fetchVolunteerAvailability(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile | null; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/volunteers/availability`, {
+    method: 'GET',
+    headers: buildAuthHeaders(accessToken),
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    profile?: VolunteerProfile | null;
+    request_id?: string;
+  };
+}
+
 export async function updateVolunteerAvailability(
   accessToken: string | null | undefined,
   payload: VolunteerAvailabilityRequest,
@@ -692,4 +759,128 @@ export async function verifyVolunteer(
   }
 
   return (await response.json()) as { profile?: VolunteerProfile; request_id?: string };
+}
+
+export async function removeVolunteer(
+  accessToken: string | null | undefined,
+  profileId: string,
+  apiBaseUrl?: string,
+): Promise<{ profile?: VolunteerProfile; removed?: boolean; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/admin/volunteers/${encodeURIComponent(profileId)}`,
+    {
+      method: 'DELETE',
+      headers: buildAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    profile?: VolunteerProfile;
+    removed?: boolean;
+    request_id?: string;
+  };
+}
+
+export async function deleteAccount(
+  accessToken: string | null | undefined,
+  apiBaseUrl?: string,
+): Promise<{ deleted: boolean }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(`${baseUrl}/api/account`, {
+    method: 'DELETE',
+    headers: {
+      ...buildAuthHeaders(accessToken),
+    },
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as { deleted: boolean };
+}
+
+export async function updateCaseLiveLocation(
+  accessToken: string | null | undefined,
+  reportId: string,
+  payload: LiveLocationUpdatePayload,
+  apiBaseUrl?: string,
+): Promise<{ live_location: VolunteerLiveLocationSnapshot; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}/live-location`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    live_location: VolunteerLiveLocationSnapshot;
+    request_id?: string;
+  };
+}
+
+export async function fetchCaseLiveState(
+  accessToken: string | null | undefined,
+  reportId: string,
+  apiBaseUrl?: string,
+): Promise<LiveStateResponse> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}/live-state`,
+    {
+      method: 'GET',
+      headers: buildAuthHeaders(accessToken),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as LiveStateResponse;
+}
+
+export async function releaseRescueCase(
+  accessToken: string | null | undefined,
+  reportId: string,
+  reason?: string,
+  apiBaseUrl?: string,
+): Promise<{ id: string; status: string; request_id?: string }> {
+  const baseUrl = (apiBaseUrl ?? getApiBaseUrl()).replace(/\/+$/, '');
+  const response = await fetch(
+    `${baseUrl}/api/reports/${encodeURIComponent(reportId)}/release`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(accessToken),
+      },
+      body: JSON.stringify({ reason: reason || undefined }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  return (await response.json()) as {
+    id: string;
+    status: string;
+    request_id?: string;
+  };
 }

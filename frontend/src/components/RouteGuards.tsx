@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Clock, LogOut, MapPin, ShieldAlert } from 'lucide-react';
+import { Clock, LogOut, MapPin, RefreshCw, ShieldAlert } from 'lucide-react';
 import {
   getRoleHomePath,
   hasSeenWelcome,
@@ -29,7 +29,8 @@ function GuardLoadingState() {
 
 export function PendingVerificationScreen() {
   const { t } = useTranslation();
-  const { signOut } = useAuth();
+  const { signOut, refreshSession } = useAuth();
+  const [refreshing, setRefreshing] = useState(false);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-10">
@@ -65,8 +66,27 @@ export function PendingVerificationScreen() {
         </ul>
 
         <div className="flex flex-wrap gap-3 pt-2">
+          <PillButton
+            variant="yellow"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await refreshSession?.();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+          >
+            <RefreshCw
+              size={16}
+              className={refreshing ? 'animate-spin' : undefined}
+              aria-hidden="true"
+            />
+            <span>{t('guards.pendingRefresh')}</span>
+          </PillButton>
           <Link to="/map">
-            <PillButton variant="yellow">
+            <PillButton variant="white">
               <MapPin size={16} aria-hidden="true" />
               <span>{t('nav.liveMap')}</span>
             </PillButton>

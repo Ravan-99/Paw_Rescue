@@ -36,6 +36,14 @@ def register_volunteer() -> tuple[Response, int]:
     return jsonify({"profile": profile, "request_id": get_request_id()}), 201
 
 
+@volunteers_bp.get("/api/volunteers/availability")
+@require_role("volunteer", "organization", "admin")
+def get_availability() -> tuple[Response, int]:
+    """Return the authenticated volunteer's current verification and duty state."""
+    profile = get_supabase_client().get_volunteer_profile(user_id=g.current_user.id)
+    return jsonify({"profile": profile, "request_id": get_request_id()}), 200
+
+
 @volunteers_bp.patch("/api/volunteers/availability")
 @require_role("volunteer", "organization", "admin")
 def update_availability() -> tuple[Response, int]:
@@ -85,3 +93,11 @@ def verify_volunteer(profile_id: str) -> tuple[Response, int]:
         is_verified=body.is_verified,
     )
     return jsonify({"profile": profile, "request_id": get_request_id()}), 200
+
+
+@volunteers_bp.delete("/api/admin/volunteers/<profile_id>")
+@require_role("admin")
+def remove_volunteer(profile_id: str) -> tuple[Response, int]:
+    """Remove/revoke a volunteer or organization from the volunteer roster (admin only)."""
+    profile = get_supabase_client().remove_volunteer(profile_id=profile_id)
+    return jsonify({"profile": profile, "removed": True, "request_id": get_request_id()}), 200

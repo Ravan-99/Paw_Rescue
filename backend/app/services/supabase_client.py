@@ -599,7 +599,7 @@ class SupabaseClient:
 
         row = rows[0]
         raw_images = row.get("report_images")
-        image_urls = (
+        raw_paths = (
             [
                 str(img["storage_path"])
                 for img in raw_images
@@ -608,6 +608,7 @@ class SupabaseClient:
             if isinstance(raw_images, list)
             else (row.get("image_urls") or [])
         )
+        image_urls = [self._sign_storage_url(str(p)) for p in raw_paths]
         exact = _parse_exact_geo_point(row.get("location"))
         coarse = _parse_exact_geo_point(row.get("coarse_location"))
         if coarse is None and exact is not None:
@@ -713,7 +714,73 @@ class SupabaseClient:
                     "duplicate_candidates": item.get("duplicate_candidates") or [],
                 }
             )
+
+        if results:
+            images_map = self._fetch_report_images_map([r["id"] for r in results])
+            for r in results:
+                raw_paths = images_map.get(r["id"]) or r.get("image_urls") or []
+                r["image_urls"] = [self._sign_storage_url(str(p)) for p in raw_paths]
         return results
+
+    def _sign_storage_url(self, storage_path: str) -> str:
+        """Return a short-lived signed Storage URL for report-images."""
+        cleaned = storage_path.strip().lstrip("/")
+        if not cleaned:
+            return ""
+        if cleaned.startswith(("http://", "https://")):
+            return cleaned
+        url, key = self._require_configured()
+        try:
+            resp = httpx.post(
+                f"{url}/storage/v1/object/sign/report-images/{cleaned}",
+                headers=self._headers(key),
+                json={"expiresIn": 3600},
+                timeout=self._timeout,
+            )
+            if resp.status_code < 400:
+                signed_path = resp.json().get("signedURL") or resp.json().get("signedUrl")
+                if isinstance(signed_path, str) and signed_path:
+                    if signed_path.startswith(("http://", "https://")):
+                        return signed_path
+                    if signed_path.startswith("/storage/v1"):
+                        return f"{url}{signed_path}"
+                    return f"{url}/storage/v1{signed_path}"
+        except httpx.HTTPError:
+            pass
+        return cleaned
+
+    def _fetch_report_images_map(self, report_ids: list[str]) -> dict[str, list[str]]:
+        """Batch-fetch storage_path entries from report_images for a list of report IDs."""
+        if not report_ids:
+            return {}
+        url, key = self._require_configured()
+        ids_filter = ",".join(report_ids)
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/report_images",
+                headers=self._headers(key),
+                params={
+                    "report_id": f"in.({ids_filter})",
+                    "select": "report_id,storage_path",
+                },
+                timeout=self._timeout,
+            )
+            if resp.status_code >= 400:
+                return {}
+            rows = resp.json()
+        except httpx.HTTPError:
+            return {}
+
+        mapping: dict[str, list[str]] = {}
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                rid = str(row.get("report_id") or "")
+                spath = str(row.get("storage_path") or "")
+                if rid and spath:
+                    mapping.setdefault(rid, []).append(spath)
+        return mapping
 
     def accept_report(self, *, report_id: str, volunteer_id: str) -> dict[str, Any]:
         """Atomically accept a Pending report via accept_report_atomic RPC."""
@@ -801,11 +868,278 @@ class SupabaseClient:
                 "Unexpected response from update_report_status_atomic",
                 502,
             )
+        resolved_status = str(row.get("new_status", new_status))
+        if resolved_status not in {"Accepted", "In Progress"}:
+            self.delete_volunteer_live_location(report_id)
         return {
             "id": str(row["id"]),
             "old_status": row.get("old_status"),
-            "new_status": str(row.get("new_status", new_status)),
+            "new_status": resolved_status,
         }
+
+    def delete_volunteer_live_location(self, case_id: str) -> None:
+        """Best-effort delete of any live-location row for a closed or released case."""
+        url, key = self._resolve_config()
+        if not url or not key:
+            return
+        try:
+            resp = httpx.delete(
+                f"{url}/rest/v1/volunteer_live_location",
+                headers=self._headers(key),
+                params={"case_id": f"eq.{case_id}"},
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("Failed to clear volunteer_live_location for %s: %s", case_id, exc)
+
+    def _normalize_live_location_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "case_id": str(row["case_id"]),
+            "volunteer_id": str(row["volunteer_id"]),
+            "lat": float(row["lat"]),
+            "lng": float(row["lng"]),
+            "heading": float(row["heading"]) if row.get("heading") is not None else None,
+            "speed": float(row["speed"]) if row.get("speed") is not None else None,
+            "accuracy": float(row["accuracy"]) if row.get("accuracy") is not None else None,
+            "transport_mode": str(row.get("transport_mode") or "bike"),
+            "is_paused": bool(row.get("is_paused", False)),
+            "arrived_at": (
+                str(row["arrived_at"]) if row.get("arrived_at") is not None else None
+            ),
+            "client_ts": str(row["client_ts"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def upsert_volunteer_live_location(
+        self,
+        *,
+        case_id: str,
+        volunteer_id: str,
+        lat: float,
+        lng: float,
+        heading: float | None = None,
+        speed: float | None = None,
+        accuracy: float | None = None,
+        transport_mode: str = "bike",
+        is_paused: bool = False,
+        arrived: bool = False,
+        client_ts: str | None = None,
+    ) -> dict[str, Any]:
+        """Upsert last-known live volunteer coordinates via upsert_volunteer_live_location RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_case_id": case_id,
+            "p_volunteer_id": volunteer_id,
+            "p_lat": lat,
+            "p_lng": lng,
+            "p_heading": heading,
+            "p_speed": speed,
+            "p_accuracy": accuracy,
+            "p_transport_mode": transport_mode,
+            "p_is_paused": is_paused,
+            "p_arrived": arrived,
+            "p_client_ts": client_ts or datetime.now(UTC).isoformat(),
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/upsert_volunteer_live_location",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call upsert_volunteer_live_location: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to update live location", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "NOT_ASSIGNED" in err_text:
+                raise APIError(
+                    "FORBIDDEN",
+                    "Only the assigned volunteer can update live location",
+                    403,
+                )
+            if "STALE_TIMESTAMP" in err_text:
+                raise APIError(
+                    "STALE_TIMESTAMP",
+                    "Location update timestamp is older than the latest recorded update",
+                    409,
+                )
+            if "RATE_LIMITED" in err_text:
+                raise APIError(
+                    "RATE_LIMITED",
+                    "Live location updates are rate-limited; wait before retrying",
+                    429,
+                )
+            if "INVALID_STATUS" in err_text:
+                raise APIError(
+                    "INVALID_STATE",
+                    "Live location is only accepted for Accepted or In Progress cases",
+                    409,
+                )
+            if any(
+                code in err_text
+                for code in (
+                    "INVALID_COORDINATES",
+                    "INVALID_HEADING",
+                    "INVALID_SPEED",
+                    "INVALID_ACCURACY",
+                    "INVALID_TRANSPORT_MODE",
+                )
+            ):
+                raise APIError("VALIDATION_ERROR", "Invalid live location parameters", 400)
+            logger.error(
+                "upsert_volunteer_live_location returned %s: %s", resp.status_code, err_text
+            )
+            raise APIError("DATABASE_ERROR", "Failed to update live location", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "case_id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from upsert_volunteer_live_location",
+                502,
+            )
+        return self._normalize_live_location_row(row)
+
+    def get_assigned_volunteer_info(self, report_id: str) -> dict[str, Any] | None:
+        """Fetch assigned volunteer's privacy-safe info (first_name, is_verified, role)."""
+        url, key = self._require_configured()
+        params: dict[str, str | int] = {
+            "report_id": f"eq.{report_id}",
+            "completed_at": "is.null",
+            "select": (
+                "volunteer_id,accepted_at,completed_at,profiles(id,full_name,is_verified,role)"
+            ),
+            "order": "accepted_at.desc",
+            "limit": 1,
+        }
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/rescue_assignments",
+                headers=self._headers(key),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch assignment for report %s: %s", report_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch case assignment", 502) from exc
+
+        if not rows or not isinstance(rows[0], dict):
+            return None
+
+        row = rows[0]
+        volunteer_id = row.get("volunteer_id")
+        if not volunteer_id:
+            return None
+
+        raw_profile = row.get("profiles")
+        if isinstance(raw_profile, list):
+            profile = raw_profile[0] if raw_profile and isinstance(raw_profile[0], dict) else {}
+        elif isinstance(raw_profile, dict):
+            profile = raw_profile
+        else:
+            profile = {}
+
+        raw_name = str(profile.get("full_name") or "").strip()
+        first_name = raw_name.split()[0] if raw_name else "Volunteer"
+
+        return {
+            "id": str(volunteer_id),
+            "first_name": first_name,
+            "is_verified": bool(profile.get("is_verified", False)),
+            "role": str(profile["role"]) if profile.get("role") else None,
+        }
+
+    def get_volunteer_live_location(self, case_id: str) -> dict[str, Any] | None:
+        """Fetch the single latest live-location snapshot for an active case."""
+        url, key = self._require_configured()
+        params: dict[str, str | int] = {
+            "case_id": f"eq.{case_id}",
+            "select": (
+                "case_id,volunteer_id,lat,lng,heading,speed,accuracy,"
+                "transport_mode,is_paused,arrived_at,client_ts,updated_at"
+            ),
+            "limit": 1,
+        }
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/volunteer_live_location",
+                headers=self._headers(key),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch live location for %s: %s", case_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch live location", 502) from exc
+
+        if not rows or not isinstance(rows[0], dict):
+            return None
+        return self._normalize_live_location_row(rows[0])
+
+    def release_report(
+        self,
+        *,
+        report_id: str,
+        volunteer_id: str,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically release an accepted/in-progress case back to Pending via RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_report_id": report_id,
+            "p_volunteer_id": volunteer_id,
+            "p_reason": reason,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/release_report_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call release_report_atomic: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to release report", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "NOT_ASSIGNED" in err_text:
+                raise APIError(
+                    "FORBIDDEN",
+                    "Only the assigned volunteer can release this report",
+                    403,
+                )
+            if "INVALID_STATUS_TRANSITION" in err_text:
+                raise APIError(
+                    "INVALID_STATUS_TRANSITION",
+                    "Only Accepted or In Progress cases can be released",
+                    409,
+                )
+            logger.error("release_report_atomic returned %s: %s", resp.status_code, err_text)
+            raise APIError("DATABASE_ERROR", "Failed to release report", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from release_report_atomic",
+                502,
+            )
+        return {"id": str(row["id"]), "status": str(row.get("status", "Pending"))}
 
     def insert_ai_feedback(
         self,
@@ -1128,14 +1462,34 @@ class SupabaseClient:
         proof_note: str | None = None,
         language: str = "en",
     ) -> dict[str, Any]:
-        """Register or update a volunteer/organization profile (pending admin verification)."""
+        """Register or update a volunteer/organization profile without revoking verification."""
         url, key = self._require_configured()
+
+        # Preserve existing verification status so idempotent syncs never demote an approved rescuer
+        already_verified = False
+        existing_role: str | None = None
+        try:
+            existing_resp = httpx.get(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={"id": f"eq.{user_id}", "select": "role,is_verified", "limit": 1},
+                timeout=self._timeout,
+            )
+            if existing_resp.status_code < 400:
+                existing_rows = existing_resp.json()
+                if isinstance(existing_rows, list) and existing_rows:
+                    ex = existing_rows[0]
+                    if isinstance(ex, dict):
+                        already_verified = bool(ex.get("is_verified"))
+                        existing_role = str(ex.get("role") or "")
+        except httpx.HTTPError:
+            pass
 
         org_id: str | None = None
         if organization_name:
             org_payload: dict[str, Any] = {
                 "name": organization_name,
-                "is_verified": False,
+                "is_verified": already_verified,
             }
             if phone is not None:
                 org_payload["phone"] = phone
@@ -1155,11 +1509,16 @@ class SupabaseClient:
                 logger.error("Failed to create organization record: %s", exc)
                 raise APIError("DATABASE_ERROR", "Failed to register organization", 502) from exc
 
+        preserved_verified = already_verified and existing_role in {
+            "volunteer",
+            "organization",
+            "admin",
+        }
         profile_payload: dict[str, Any] = {
             "id": user_id,
-            "role": role,
+            "role": existing_role if existing_role == "admin" else role,
             "full_name": full_name,
-            "is_verified": False,
+            "is_verified": preserved_verified,
             "language": language,
         }
         if phone is not None:
@@ -1233,14 +1592,37 @@ class SupabaseClient:
             raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
         return rows[0]
 
+    def get_volunteer_profile(self, *, user_id: str) -> dict[str, Any] | None:
+        """Fetch the authenticated user's volunteer profile status and duty state."""
+        url, key = self._require_configured()
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={
+                    "id": f"eq.{user_id}",
+                    "select": "id,role,full_name,is_verified,is_on_duty,area",
+                    "limit": 1,
+                },
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            rows = resp.json()
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                return rows[0]
+            return None
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch volunteer profile %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to load profile", 502) from exc
+
     def list_volunteers(self, *, status: str | None = None) -> list[dict[str, Any]]:
-        """List volunteer and organization profiles for admin verification review."""
+        """List volunteer and organization profiles with email for admin review."""
         url, key = self._require_configured()
         params: dict[str, str] = {
             "role": "in.(volunteer,organization)",
             "select": (
                 "id,role,full_name,phone,org_id,is_verified,is_on_duty,"
-                "area,proof_note,language,created_at"
+                "area,proof_note,language,created_at,organizations(name)"
             ),
             "order": "created_at.desc",
         }
@@ -1258,18 +1640,66 @@ class SupabaseClient:
             )
             resp.raise_for_status()
             data = resp.json()
-            return data if isinstance(data, list) else []
+            rows = data if isinstance(data, list) else []
         except httpx.HTTPError as exc:
             logger.error("Failed to list volunteers: %s", exc)
             raise APIError("DATABASE_ERROR", "Failed to list volunteers", 502) from exc
 
+        # Enrich with email and user_metadata fallback from Auth Admin API
+        email_by_id: dict[str, str] = {}
+        meta_by_id: dict[str, dict[str, Any]] = {}
+        try:
+            auth_resp = httpx.get(
+                f"{url}/auth/v1/admin/users",
+                headers=self._headers(key),
+                params={"per_page": "200"},
+                timeout=self._timeout,
+            )
+            if auth_resp.status_code < 400:
+                users_list = auth_resp.json().get("users", [])
+                if isinstance(users_list, list):
+                    for u in users_list:
+                        if isinstance(u, dict) and u.get("id"):
+                            uid = str(u["id"])
+                            if u.get("email"):
+                                email_by_id[uid] = str(u["email"])
+                            if isinstance(u.get("user_metadata"), dict):
+                                meta_by_id[uid] = u["user_metadata"]
+        except httpx.HTTPError:
+            pass
+
+        enriched: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            item = dict(row)
+            uid = str(item.get("id") or "")
+            org = item.pop("organizations", None)
+            if isinstance(org, dict) and org.get("name"):
+                item["organization_name"] = str(org["name"])
+            if uid in email_by_id:
+                item["email"] = email_by_id[uid]
+            meta = meta_by_id.get(uid) or {}
+            if not item.get("phone") and meta.get("phone"):
+                item["phone"] = str(meta["phone"])
+            if not item.get("area") and meta.get("area"):
+                item["area"] = str(meta["area"])
+            if not item.get("proof_note") and meta.get("proof_note"):
+                item["proof_note"] = str(meta["proof_note"])
+            if not item.get("organization_name") and meta.get("organization_name"):
+                item["organization_name"] = str(meta["organization_name"])
+            enriched.append(item)
+        return enriched
+
     def verify_volunteer(self, *, profile_id: str, is_verified: bool) -> dict[str, Any]:
         """Approve or reject a volunteer/organization via admin_set_volunteer_verification RPC."""
         url, key = self._require_configured()
-        payload = {
+        payload: dict[str, Any] = {
             "p_profile_id": profile_id,
             "p_is_verified": is_verified,
         }
+        if not is_verified:
+            payload["p_role"] = "public_user"
         try:
             resp = httpx.post(
                 f"{url}/rest/v1/rpc/admin_set_volunteer_verification",
@@ -1294,6 +1724,45 @@ class SupabaseClient:
         row = data[0] if isinstance(data, list) and data else data
         if not isinstance(row, dict) or "id" not in row:
             raise APIError("PROFILE_NOT_FOUND", "Volunteer profile not found", 404)
+
+        # Sync app_metadata.role and user_metadata in Supabase Auth so JWT updates on refresh
+        target_role = str(row.get("role") or "volunteer") if is_verified else "public_user"
+        auth_patch: dict[str, Any] = {"app_metadata": {"role": target_role}}
+        if not is_verified:
+            auth_patch["user_metadata"] = {
+                "role": "public_user",
+                "pending_verification": False,
+            }
+        try:
+            httpx.put(
+                f"{url}/auth/v1/admin/users/{profile_id}",
+                headers=self._headers(key),
+                json=auth_patch,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("Failed to sync auth metadata for %s: %s", profile_id, exc)
+        return row
+
+    def remove_volunteer(self, *, profile_id: str) -> dict[str, Any]:
+        """Remove a volunteer/organization from the roster (demotes to public_user)."""
+        row = self.verify_volunteer(profile_id=profile_id, is_verified=False)
+        url, key = self._require_configured()
+        try:
+            httpx.patch(
+                f"{url}/rest/v1/profiles",
+                headers=self._headers(key),
+                params={"id": f"eq.{profile_id}"},
+                json={
+                    "is_on_duty": False,
+                    "last_lat": None,
+                    "last_lng": None,
+                    "last_location_at": None,
+                },
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError:
+            pass
         return row
 
     def is_user_verified_rescuer(self, user_id: str) -> bool:
@@ -1325,6 +1794,49 @@ class SupabaseClient:
             "organization",
             "admin",
         }
+
+    def delete_user_account(self, user_id: str) -> None:
+        """Release active volunteer assignments and permanently delete the Supabase Auth user."""
+        url, key = self._require_configured()
+        try:
+            assign_resp = httpx.get(
+                f"{url}/rest/v1/rescue_assignments",
+                headers=self._headers(key),
+                params={
+                    "volunteer_id": f"eq.{user_id}",
+                    "select": "report_id",
+                },
+                timeout=self._timeout,
+            )
+            assign_resp.raise_for_status()
+            assignments = assign_resp.json()
+            report_ids = [
+                row["report_id"]
+                for row in assignments
+                if isinstance(row, dict) and isinstance(row.get("report_id"), str)
+            ]
+            if report_ids:
+                ids_filter = ",".join(report_ids)
+                httpx.patch(
+                    f"{url}/rest/v1/reports",
+                    headers=self._headers(key),
+                    params={
+                        "id": f"in.({ids_filter})",
+                        "status": "in.(accepted,in_progress)",
+                    },
+                    json={"status": "pending"},
+                    timeout=self._timeout,
+                ).raise_for_status()
+
+            del_resp = httpx.delete(
+                f"{url}/auth/v1/admin/users/{user_id}",
+                headers=self._headers(key),
+                timeout=self._timeout,
+            )
+            del_resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.error("Failed to delete user account %s: %s", user_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to delete user account", 502) from exc
 
 
 _default_client: SupabaseClient | None = None

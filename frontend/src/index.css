@@ -743,3 +743,30 @@ body {
 .search-result-btn:focus-visible {
   background: var(--accent-soft, #fef3c7);
 }
+
+@keyframes pawPulseRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.paw-pulse-ring {
+  animation: pawPulseRing 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paw-pulse-ring {
+    animation: none;
+  }
+}
+

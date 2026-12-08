@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = Field(default="authenticated")
 
     gemini_api_key: str = Field(default="")
-    gemini_model: str = Field(default="gemini-3.8-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash")
     gemini_timeout_seconds: float = Field(default=15.0)
     gemini_max_retries: int = Field(default=2)
 
@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     ai_enabled: bool = Field(default=False)
     log_level: str = Field(default="INFO")
     nominatim_user_agent: str = Field(default="PawRescue/0.1.0 (contact@pawrescue.org)")
+
+    ors_api_key: str = Field(default="")
+    routing_cache_ttl_seconds: int = Field(default=60)
 
     @property
     def cors_origins_list(self) -> list[str] | str:

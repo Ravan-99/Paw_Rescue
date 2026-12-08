@@ -57,7 +57,7 @@ test.describe('PawRescue End-to-End Flows', () => {
     await page.goto('/');
     await expect(page.getByText('See it. Report it. Save a life.')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Continue as Citizen' }).click();
+    await page.getByRole('link', { name: 'PawRescue' }).click();
     await expect(page).toHaveURL(/\/home$/);
 
     // Returning visit on '/' skips splash cleanly
@@ -225,7 +225,11 @@ test.describe('PawRescue End-to-End Flows', () => {
     await expect(page.getByRole('heading', { name: 'Admin Portal' })).toBeVisible();
     await expect(page.getByText('Pending Rescuer')).toBeVisible();
     await page.getByRole('button', { name: 'Approve' }).click();
+    const reviewDialog = page.getByRole('dialog');
+    await expect(reviewDialog).toBeVisible();
+    await reviewDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByText('Volunteer status updated.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);
 
     // Verified volunteer opens /volunteer and toggles On-Duty
     await seedSession(page, {
@@ -548,13 +552,64 @@ test.describe('PawRescue End-to-End Flows', () => {
     ).toBeVisible();
     await secondVolunteerPage.close();
 
-    await page.getByRole('button', { name: 'In Progress' }).click();
+    await page.getByRole('button', { name: 'Start rescue' }).click();
     await expect(page.getByText('In Progress').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Rescued' }).click();
+    await page.getByRole('button', { name: 'Mark rescued' }).click();
 
     // 3. Reporter tracking page shows Rescued
     await page.goto(`/track/${REPORT_ID}`);
     await expect(page.getByText('Rescued').first()).toBeVisible();
+  });
+
+  test('5. navbar keyboard navigation (menu ArrowDown/Esc) and mobile floating bottom bar', async ({
+    page,
+  }) => {
+    await seedSession(page, {
+      id: 'citizen-e2e-nav',
+      email: 'citizen@pawrescue.org',
+      role: 'public_user',
+      fullName: 'Amina Rahman',
+    });
+    await page.route('**/rest/v1/**', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], total: 0 }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/home');
+
+    const accountBtn = page.getByRole('button', { name: 'Account menu' });
+    await accountBtn.focus();
+    await accountBtn.press('Enter');
+    await expect(page.getByRole('menu', { name: 'Account menu' })).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: /Profile & Account/i }),
+    ).toBeFocused();
+
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: /About \/ Welcome/i }),
+    ).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Account menu' })).toBeHidden();
+    await expect(accountBtn).toBeFocused();
+
+    // Mobile floating bottom bar at 375px
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobileNav = page.getByRole('navigation', {
+      name: 'Primary mobile navigation',
+    });
+    await expect(mobileNav).toBeVisible();
+    await expect(
+      mobileNav.getByRole('button', { name: 'Report an animal' }),
+    ).toBeVisible();
   });
 });
