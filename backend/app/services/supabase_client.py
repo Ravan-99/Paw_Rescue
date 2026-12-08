@@ -868,11 +868,278 @@ class SupabaseClient:
                 "Unexpected response from update_report_status_atomic",
                 502,
             )
+        resolved_status = str(row.get("new_status", new_status))
+        if resolved_status not in {"Accepted", "In Progress"}:
+            self.delete_volunteer_live_location(report_id)
         return {
             "id": str(row["id"]),
             "old_status": row.get("old_status"),
-            "new_status": str(row.get("new_status", new_status)),
+            "new_status": resolved_status,
         }
+
+    def delete_volunteer_live_location(self, case_id: str) -> None:
+        """Best-effort delete of any live-location row for a closed or released case."""
+        url, key = self._resolve_config()
+        if not url or not key:
+            return
+        try:
+            resp = httpx.delete(
+                f"{url}/rest/v1/volunteer_live_location",
+                headers=self._headers(key),
+                params={"case_id": f"eq.{case_id}"},
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("Failed to clear volunteer_live_location for %s: %s", case_id, exc)
+
+    def _normalize_live_location_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "case_id": str(row["case_id"]),
+            "volunteer_id": str(row["volunteer_id"]),
+            "lat": float(row["lat"]),
+            "lng": float(row["lng"]),
+            "heading": float(row["heading"]) if row.get("heading") is not None else None,
+            "speed": float(row["speed"]) if row.get("speed") is not None else None,
+            "accuracy": float(row["accuracy"]) if row.get("accuracy") is not None else None,
+            "transport_mode": str(row.get("transport_mode") or "bike"),
+            "is_paused": bool(row.get("is_paused", False)),
+            "arrived_at": (
+                str(row["arrived_at"]) if row.get("arrived_at") is not None else None
+            ),
+            "client_ts": str(row["client_ts"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def upsert_volunteer_live_location(
+        self,
+        *,
+        case_id: str,
+        volunteer_id: str,
+        lat: float,
+        lng: float,
+        heading: float | None = None,
+        speed: float | None = None,
+        accuracy: float | None = None,
+        transport_mode: str = "bike",
+        is_paused: bool = False,
+        arrived: bool = False,
+        client_ts: str | None = None,
+    ) -> dict[str, Any]:
+        """Upsert last-known live volunteer coordinates via upsert_volunteer_live_location RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_case_id": case_id,
+            "p_volunteer_id": volunteer_id,
+            "p_lat": lat,
+            "p_lng": lng,
+            "p_heading": heading,
+            "p_speed": speed,
+            "p_accuracy": accuracy,
+            "p_transport_mode": transport_mode,
+            "p_is_paused": is_paused,
+            "p_arrived": arrived,
+            "p_client_ts": client_ts or datetime.now(UTC).isoformat(),
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/upsert_volunteer_live_location",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call upsert_volunteer_live_location: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to update live location", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "NOT_ASSIGNED" in err_text:
+                raise APIError(
+                    "FORBIDDEN",
+                    "Only the assigned volunteer can update live location",
+                    403,
+                )
+            if "STALE_TIMESTAMP" in err_text:
+                raise APIError(
+                    "STALE_TIMESTAMP",
+                    "Location update timestamp is older than the latest recorded update",
+                    409,
+                )
+            if "RATE_LIMITED" in err_text:
+                raise APIError(
+                    "RATE_LIMITED",
+                    "Live location updates are rate-limited; wait before retrying",
+                    429,
+                )
+            if "INVALID_STATUS" in err_text:
+                raise APIError(
+                    "INVALID_STATE",
+                    "Live location is only accepted for Accepted or In Progress cases",
+                    409,
+                )
+            if any(
+                code in err_text
+                for code in (
+                    "INVALID_COORDINATES",
+                    "INVALID_HEADING",
+                    "INVALID_SPEED",
+                    "INVALID_ACCURACY",
+                    "INVALID_TRANSPORT_MODE",
+                )
+            ):
+                raise APIError("VALIDATION_ERROR", "Invalid live location parameters", 400)
+            logger.error(
+                "upsert_volunteer_live_location returned %s: %s", resp.status_code, err_text
+            )
+            raise APIError("DATABASE_ERROR", "Failed to update live location", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "case_id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from upsert_volunteer_live_location",
+                502,
+            )
+        return self._normalize_live_location_row(row)
+
+    def get_assigned_volunteer_info(self, report_id: str) -> dict[str, Any] | None:
+        """Fetch assigned volunteer's privacy-safe info (first_name, is_verified, role)."""
+        url, key = self._require_configured()
+        params: dict[str, str | int] = {
+            "report_id": f"eq.{report_id}",
+            "completed_at": "is.null",
+            "select": (
+                "volunteer_id,accepted_at,completed_at,profiles(id,full_name,is_verified,role)"
+            ),
+            "order": "accepted_at.desc",
+            "limit": 1,
+        }
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/rescue_assignments",
+                headers=self._headers(key),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch assignment for report %s: %s", report_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch case assignment", 502) from exc
+
+        if not rows or not isinstance(rows[0], dict):
+            return None
+
+        row = rows[0]
+        volunteer_id = row.get("volunteer_id")
+        if not volunteer_id:
+            return None
+
+        raw_profile = row.get("profiles")
+        if isinstance(raw_profile, list):
+            profile = raw_profile[0] if raw_profile and isinstance(raw_profile[0], dict) else {}
+        elif isinstance(raw_profile, dict):
+            profile = raw_profile
+        else:
+            profile = {}
+
+        raw_name = str(profile.get("full_name") or "").strip()
+        first_name = raw_name.split()[0] if raw_name else "Volunteer"
+
+        return {
+            "id": str(volunteer_id),
+            "first_name": first_name,
+            "is_verified": bool(profile.get("is_verified", False)),
+            "role": str(profile["role"]) if profile.get("role") else None,
+        }
+
+    def get_volunteer_live_location(self, case_id: str) -> dict[str, Any] | None:
+        """Fetch the single latest live-location snapshot for an active case."""
+        url, key = self._require_configured()
+        params: dict[str, str | int] = {
+            "case_id": f"eq.{case_id}",
+            "select": (
+                "case_id,volunteer_id,lat,lng,heading,speed,accuracy,"
+                "transport_mode,is_paused,arrived_at,client_ts,updated_at"
+            ),
+            "limit": 1,
+        }
+        try:
+            resp = httpx.get(
+                f"{url}/rest/v1/volunteer_live_location",
+                headers=self._headers(key),
+                params=params,
+                timeout=self._timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            rows = data if isinstance(data, list) else []
+        except httpx.HTTPError as exc:
+            logger.error("Failed to fetch live location for %s: %s", case_id, exc)
+            raise APIError("DATABASE_ERROR", "Failed to fetch live location", 502) from exc
+
+        if not rows or not isinstance(rows[0], dict):
+            return None
+        return self._normalize_live_location_row(rows[0])
+
+    def release_report(
+        self,
+        *,
+        report_id: str,
+        volunteer_id: str,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Atomically release an accepted/in-progress case back to Pending via RPC."""
+        url, key = self._require_configured()
+        payload = {
+            "p_report_id": report_id,
+            "p_volunteer_id": volunteer_id,
+            "p_reason": reason,
+        }
+        try:
+            resp = httpx.post(
+                f"{url}/rest/v1/rpc/release_report_atomic",
+                headers=self._headers(key),
+                json=payload,
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as exc:
+            logger.error("Failed to call release_report_atomic: %s", exc)
+            raise APIError("DATABASE_ERROR", "Failed to release report", 502) from exc
+
+        if resp.status_code >= 400:
+            err_text = resp.text or ""
+            if "REPORT_NOT_FOUND" in err_text:
+                raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+            if "NOT_ASSIGNED" in err_text:
+                raise APIError(
+                    "FORBIDDEN",
+                    "Only the assigned volunteer can release this report",
+                    403,
+                )
+            if "INVALID_STATUS_TRANSITION" in err_text:
+                raise APIError(
+                    "INVALID_STATUS_TRANSITION",
+                    "Only Accepted or In Progress cases can be released",
+                    409,
+                )
+            logger.error("release_report_atomic returned %s: %s", resp.status_code, err_text)
+            raise APIError("DATABASE_ERROR", "Failed to release report", 502)
+
+        data = resp.json()
+        row = data[0] if isinstance(data, list) and data else data
+        if not isinstance(row, dict) or "id" not in row:
+            raise APIError(
+                "DATABASE_ERROR",
+                "Unexpected response from release_report_atomic",
+                502,
+            )
+        return {"id": str(row["id"]), "status": str(row.get("status", "Pending"))}
 
     def insert_ai_feedback(
         self,

@@ -1,10 +1,17 @@
-import { Check, Clock, HeartHandshake, Navigation, ShieldCheck } from 'lucide-react';
+import { Check, Clock, HeartHandshake, MapPin, Navigation, ShieldCheck } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
-export type TimelineStatus = 'Pending' | 'Accepted' | 'In Progress' | 'Rescued';
+export type TimelineStatus =
+  | 'Pending'
+  | 'Accepted'
+  | 'on_the_way'
+  | 'arriving'
+  | 'arrived'
+  | 'In Progress'
+  | 'Rescued';
 
 export interface StatusTimelineStep {
-  status: TimelineStatus;
+  status: TimelineStatus | string;
   label: string;
   description?: string;
   timestamp?: string;
@@ -24,19 +31,35 @@ const DEFAULT_STEPS: StatusTimelineStep[] = [
   { status: 'Rescued', label: 'Rescued', description: 'Animal safe and cared for' },
 ];
 
-const ORDER: TimelineStatus[] = ['Pending', 'Accepted', 'In Progress', 'Rescued'];
-
-function getStepIcon(status: TimelineStatus) {
+function getStepIcon(status: string) {
   switch (status) {
     case 'Pending':
       return Clock;
     case 'Accepted':
       return HeartHandshake;
+    case 'on_the_way':
+    case 'arriving':
     case 'In Progress':
       return Navigation;
+    case 'arrived':
+      return MapPin;
     case 'Rescued':
       return ShieldCheck;
+    default:
+      return Clock;
   }
+}
+
+function resolveActiveIndex(currentStatus: string, steps: StatusTimelineStep[]): number {
+  const normalized = currentStatus === 'arriving' ? 'on_the_way' : currentStatus;
+  const direct = steps.findIndex(
+    (s) => s.status.toLowerCase() === normalized.toLowerCase(),
+  );
+  if (direct >= 0) return direct;
+  const fallback = steps.findIndex(
+    (s) => s.status.toLowerCase() === currentStatus.toLowerCase(),
+  );
+  return Math.max(0, fallback);
 }
 
 export function StatusTimeline({
@@ -45,19 +68,24 @@ export function StatusTimeline({
   orientation = 'vertical',
   className,
 }: StatusTimelineProps) {
-  const activeIdx = Math.max(
-    0,
-    ORDER.indexOf(currentStatus as TimelineStatus),
-  );
+  const activeIdx = resolveActiveIndex(currentStatus, steps);
+  const lastIndex = Math.max(0, steps.length - 1);
 
   if (orientation === 'horizontal') {
+    const colStyle =
+      steps.length === 6
+        ? 'grid-cols-6'
+        : steps.length === 5
+          ? 'grid-cols-5'
+          : 'grid-cols-4';
     return (
       <ol
         aria-label="Rescue status timeline"
-        className={cn('grid grid-cols-4 gap-2', className)}
+        className={cn('grid gap-1.5', colStyle, className)}
       >
         {steps.map((step, index) => {
-          const isComplete = index < activeIdx || (currentStatus === 'Rescued' && index === 3);
+          const isComplete =
+            index < activeIdx || (currentStatus === 'Rescued' && index === lastIndex);
           const isActive = index === activeIdx && currentStatus !== 'Rescued';
           const isRescued = step.status === 'Rescued' && currentStatus === 'Rescued';
 
@@ -101,7 +129,8 @@ export function StatusTimeline({
   return (
     <ol aria-label="Rescue status timeline" className={cn('space-y-4', className)}>
       {steps.map((step, index) => {
-        const isComplete = index < activeIdx || (currentStatus === 'Rescued' && index === 3);
+        const isComplete =
+          index < activeIdx || (currentStatus === 'Rescued' && index === lastIndex);
         const isActive = index === activeIdx && currentStatus !== 'Rescued';
         const isRescued = step.status === 'Rescued' && currentStatus === 'Rescued';
         const Icon = getStepIcon(step.status);

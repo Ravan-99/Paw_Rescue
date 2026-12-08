@@ -1,11 +1,14 @@
 """Pydantic schemas for animal rescue reports and AI triage suggestions."""
 
+from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.ai_brief import AIRescueBrief
 from app.schemas.common import ConditionType, GeoPoint, ReportStatus
+
+TransportMode = Literal["walking", "bike", "car", "rickshaw"]
 
 
 class DuplicateCandidate(BaseModel):
@@ -151,3 +154,78 @@ class DuplicateConfirmRequest(BaseModel):
 
     duplicate_of: str
     action: Literal["merge", "unmerge"]
+
+
+class LiveLocationUpdateRequest(BaseModel):
+    """Request payload for POST /api/reports/<report_id>/live-location."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    heading: float | None = Field(default=None, ge=0.0, le=360.0)
+    speed: float | None = Field(default=None, ge=0.0)
+    accuracy: float | None = Field(default=None, ge=0.0)
+    transport_mode: TransportMode = "bike"
+    is_paused: bool = False
+    arrived: bool = False
+    client_ts: datetime | None = None
+
+
+class ReleaseCaseRequest(BaseModel):
+    """Request payload for POST /api/reports/<report_id>/release."""
+
+    reason: str | None = Field(default=None, max_length=300)
+
+
+class VolunteerLiveLocationSnapshot(BaseModel):
+    """Last-known live volunteer location snapshot for an active rescue case."""
+
+    case_id: str
+    volunteer_id: str
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    heading: float | None = Field(default=None, ge=0.0, le=360.0)
+    speed: float | None = Field(default=None, ge=0.0)
+    accuracy: float | None = Field(default=None, ge=0.0)
+    transport_mode: TransportMode = "bike"
+    is_paused: bool = False
+    arrived_at: str | None = None
+    client_ts: str
+    updated_at: str
+
+
+class AssignedVolunteerPublicInfo(BaseModel):
+    """Privacy-safe assigned volunteer summary (never includes phone or contact info)."""
+
+    id: str
+    first_name: str
+    is_verified: bool
+    role: str | None = None
+
+
+class LiveLocationUpdateResponse(BaseModel):
+    """Response payload for POST /api/reports/<report_id>/live-location."""
+
+    live_location: VolunteerLiveLocationSnapshot
+    request_id: str
+
+
+class LiveStateResponse(BaseModel):
+    """Response payload for GET /api/reports/<report_id>/live-state."""
+
+    report_id: str
+    status: ReportStatus
+    coarse_location: GeoPoint
+    exact_location: GeoPoint | None = None
+    assigned_volunteer: AssignedVolunteerPublicInfo | None = None
+    live_location: VolunteerLiveLocationSnapshot | None = None
+    request_id: str
+
+
+class ReleaseCaseResponse(BaseModel):
+    """Response payload for POST /api/reports/<report_id>/release."""
+
+    id: str
+    status: ReportStatus
+    request_id: str

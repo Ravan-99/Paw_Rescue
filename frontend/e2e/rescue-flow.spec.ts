@@ -552,10 +552,10 @@ test.describe('PawRescue End-to-End Flows', () => {
     ).toBeVisible();
     await secondVolunteerPage.close();
 
-    await page.getByRole('button', { name: 'In Progress' }).click();
+    await page.getByRole('button', { name: 'Start rescue' }).click();
     await expect(page.getByText('In Progress').first()).toBeVisible();
 
-    await page.getByRole('button', { name: 'Rescued' }).click();
+    await page.getByRole('button', { name: 'Mark rescued' }).click();
 
     // 3. Reporter tracking page shows Rescued
     await page.goto(`/track/${REPORT_ID}`);
