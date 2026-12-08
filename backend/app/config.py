@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     log_level: str = Field(default="INFO")
     nominatim_user_agent: str = Field(default="PawRescue/0.1.0 (contact@pawrescue.org)")
 
+    ors_api_key: str = Field(default="")
+    routing_cache_ttl_seconds: int = Field(default=60)
+
     @property
     def cors_origins_list(self) -> list[str] | str:
         """Return parsed CORS origins list or wildcard."""

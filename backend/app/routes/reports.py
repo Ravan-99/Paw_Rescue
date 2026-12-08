@@ -12,12 +12,19 @@ from app.schemas.common import ConditionType, GeoPoint, ReportStatus
 from app.schemas.reports import (
     AIFeedbackRequest,
     AITriageSuggestion,
+    AssignedVolunteerPublicInfo,
     CreateReportRequest,
     CreateReportResponse,
     DuplicateCandidate,
+    LiveLocationUpdateRequest,
+    LiveLocationUpdateResponse,
+    LiveStateResponse,
     PaginatedReports,
     PublicReportSummary,
+    ReleaseCaseRequest,
+    ReleaseCaseResponse,
     UpdateStatusRequest,
+    VolunteerLiveLocationSnapshot,
     VolunteerReportDetail,
 )
 from app.services.ai_triage import build_manual_fallback_brief, get_ai_triage_service
@@ -518,3 +525,119 @@ def submit_ai_feedback(report_id: str) -> tuple[Response, int]:
         volunteer_id=g.current_user.id,
     )
     return jsonify({"feedback": feedback, "request_id": get_request_id()}), 201
+
+
+@reports_bp.post("/api/reports/<report_id>/live-location")
+@require_role("volunteer", "organization")
+def update_live_location(report_id: str) -> tuple[Response, int]:
+    """Persist the assigned volunteer's latest live coordinates for an active case."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise APIError("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+
+    body = LiveLocationUpdateRequest.model_validate(payload)
+    supabase = get_supabase_client()
+    snapshot = supabase.upsert_volunteer_live_location(
+        case_id=report_id,
+        volunteer_id=g.current_user.id,
+        lat=body.lat,
+        lng=body.lng,
+        heading=body.heading,
+        speed=body.speed,
+        accuracy=body.accuracy,
+        transport_mode=body.transport_mode,
+        is_paused=body.is_paused,
+        arrived=body.arrived,
+        client_ts=body.client_ts.isoformat() if body.client_ts is not None else None,
+    )
+    response = LiveLocationUpdateResponse(
+        live_location=VolunteerLiveLocationSnapshot.model_validate(snapshot),
+        request_id=get_request_id(),
+    )
+    return jsonify(response.model_dump()), 200
+
+
+@reports_bp.get("/api/reports/<report_id>/live-state")
+@require_auth
+def get_report_live_state(report_id: str) -> tuple[Response, int]:
+    """Fetch participant-authorized live tracking state for a rescue case."""
+    supabase = get_supabase_client()
+    row = supabase.get_report_by_id(report_id)
+    if row is None:
+        raise APIError("REPORT_NOT_FOUND", "Report not found", 404)
+
+    assigned = supabase.get_assigned_volunteer_info(report_id)
+    assigned_volunteer_id = assigned["id"] if assigned else None
+
+    user = g.current_user
+    is_admin = user.role == "admin"
+    is_reporter = bool(row.get("reporter_id")) and row["reporter_id"] == user.id
+    is_assigned_volunteer = bool(assigned_volunteer_id) and assigned_volunteer_id == user.id
+
+    if not (is_admin or is_reporter or is_assigned_volunteer):
+        raise APIError(
+            "FORBIDDEN",
+            "Only the case reporter, assigned volunteer, or admin can view live tracking",
+            403,
+        )
+
+    status_val = str(row["status"])
+    live_location_raw = (
+        supabase.get_volunteer_live_location(report_id)
+        if status_val in ("Accepted", "In Progress")
+        else None
+    )
+
+    exact_location = (
+        GeoPoint.model_validate(row["exact_location"])
+        if (is_assigned_volunteer or is_admin) and row.get("exact_location") is not None
+        else None
+    )
+
+    assigned_info = (
+        AssignedVolunteerPublicInfo.model_validate(assigned)
+        if assigned is not None
+        else None
+    )
+    live_snapshot = (
+        VolunteerLiveLocationSnapshot.model_validate(live_location_raw)
+        if live_location_raw is not None
+        else None
+    )
+
+    response = LiveStateResponse(
+        report_id=str(row["id"]),
+        status=ReportStatus(status_val),
+        coarse_location=GeoPoint.model_validate(row["coarse_location"]),
+        exact_location=exact_location,
+        assigned_volunteer=assigned_info,
+        live_location=live_snapshot,
+        request_id=get_request_id(),
+    )
+    return jsonify(response.model_dump()), 200
+
+
+@reports_bp.post("/api/reports/<report_id>/release")
+@require_role("volunteer", "organization")
+def release_report(report_id: str) -> tuple[Response, int]:
+    """Release an accepted or in-progress case back to Pending and clear live location."""
+    raw_body = request.get_data(as_text=True)
+    if raw_body and raw_body.strip():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            raise APIError("VALIDATION_ERROR", "Request body must be a JSON object", 400)
+    else:
+        payload = {}
+
+    body = ReleaseCaseRequest.model_validate(payload)
+    released = get_supabase_client().release_report(
+        report_id=report_id,
+        volunteer_id=g.current_user.id,
+        reason=body.reason,
+    )
+    response = ReleaseCaseResponse(
+        id=str(released["id"]),
+        status=ReportStatus(released["status"]),
+        request_id=get_request_id(),
+    )
+    return jsonify(response.model_dump()), 200
