@@ -5,9 +5,9 @@
 ## 1. Current State Inventory
 
 ### What Already Exists
-- **Basemap component:** [LeafletMap.tsx](file:///d:/Desktop/Paw_rescue/frontend/src/components/LeafletMap.tsx) renders OpenStreetMap tiles (using a CSS invert filter for dark mode), markers, an active pulse ring, a blue `userLocation` dot, a green `liveBeacon` dot, and a yellow `routePoints` polyline.
-- **Live Map page:** [MapPage.tsx](file:///d:/Desktop/Paw_rescue/frontend/src/pages/MapPage.tsx) watches local browser geolocation (`navigator.geolocation.watchPosition`), computes an OSRM route client-side via [routing.ts](file:///d:/Desktop/Paw_rescue/frontend/src/lib/routing.ts), subscribes to `public.reports` Postgres Changes via [useRealtimeReports.ts](file:///d:/Desktop/Paw_rescue/frontend/src/hooks/useRealtimeReports.ts), and shows a floating bottom card + list `BottomSheet`.
-- **Tracking & Navigation views:** [TrackReportPage.tsx](file:///d:/Desktop/Paw_rescue/frontend/src/pages/TrackReportPage.tsx) shows a static `LeafletMap` at `coarse_location` plus a 4-step `StatusTimeline`. [CaseDetailPage.tsx](file:///d:/Desktop/Paw_rescue/frontend/src/pages/CaseDetailPage.tsx) handles volunteer accept (`SlideToAccept`), status transitions, AI Rescue Brief, and duplicate links.
+- **Basemap component:** [LeafletMap.tsx](../frontend/src/components/LeafletMap.tsx) renders OpenStreetMap tiles (using a CSS invert filter for dark mode), markers, an active pulse ring, a blue `userLocation` dot, a green `liveBeacon` dot, and a yellow `routePoints` polyline.
+- **Live Map page:** [MapPage.tsx](../frontend/src/pages/MapPage.tsx) watches local browser geolocation (`navigator.geolocation.watchPosition`), computes an OSRM route client-side via [routing.ts](../frontend/src/lib/routing.ts), subscribes to `public.reports` Postgres Changes via [useRealtimeReports.ts](../frontend/src/hooks/useRealtimeReports.ts), and shows a floating bottom card + list `BottomSheet`.
+- **Tracking & Navigation views:** [TrackReportPage.tsx](../frontend/src/pages/TrackReportPage.tsx) shows a static `LeafletMap` at `coarse_location` plus a 4-step `StatusTimeline`. [CaseDetailPage.tsx](../frontend/src/pages/CaseDetailPage.tsx) handles volunteer accept (`SlideToAccept`), status transitions, AI Rescue Brief, and duplicate links.
 - **Database & RLS:** Migrations `0001`–`0009` (`profiles`, `reports`, `rescue_assignments`, `status_history`, `notifications`, `admin_set_volunteer_verification`, PostGIS geography + coarse pins).
 
 ### What Is Mocked or Simplified

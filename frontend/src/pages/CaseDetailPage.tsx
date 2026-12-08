@@ -65,7 +65,7 @@ function toGoogleTravelMode(mode: TransportMode): string {
       return 'driving';
     case 'bike':
     default:
-      return 'two_wheeler';
+      return 'bicycling';
   }
 }
 
@@ -90,6 +90,7 @@ export function CaseDetailPage() {
   const [showReleaseModal, setShowReleaseModal] = useState(false);
   const [releaseReason, setReleaseReason] = useState('');
   const [releasing, setReleasing] = useState(false);
+  const [releaseErr, setReleaseErr] = useState<string | null>(null);
 
   const [aiField, setAiField] = useState<AIFeedbackField>('species');
   const [aiHumanValue, setAiHumanValue] = useState('');
@@ -148,12 +149,12 @@ export function CaseDetailPage() {
   });
 
   const isAssignedToCurrentUser = useMemo(() => {
-    if (!user?.id) return false;
-    if (liveState?.assigned_volunteer?.id) {
-      return liveState.assigned_volunteer.id === user.id;
-    }
-    return isRescuer && Boolean(isActiveCase);
-  }, [isActiveCase, isRescuer, liveState?.assigned_volunteer?.id, user?.id]);
+    if (!user?.id || !isActiveCase) return false;
+    return Boolean(
+      liveState?.assigned_volunteer?.id &&
+        liveState.assigned_volunteer.id === user.id,
+    );
+  }, [isActiveCase, liveState?.assigned_volunteer?.id, user?.id]);
 
   const {
     isSharing,
@@ -236,6 +237,7 @@ export function CaseDetailPage() {
   async function handleReleaseCase() {
     if (!report) return;
     setReleasing(true);
+    setReleaseErr(null);
     setActionErr(null);
     try {
       await releaseRescueCase(
@@ -243,14 +245,14 @@ export function CaseDetailPage() {
         report.id,
         releaseReason.trim() || undefined,
       );
-      await stopSharing();
+      await stopSharing().catch(() => {});
       setShowReleaseModal(false);
       setReleaseReason('');
       setActionMsg(t('caseDetail.releasedSuccess'));
       setReport((prev) => (prev ? { ...prev, status: 'Pending' } : prev));
       void navigate('/volunteer');
     } catch (err) {
-      setActionErr(
+      setReleaseErr(
         err instanceof Error && err.message
           ? err.message
           : t('volunteer.statusUpdateErrorFallback'),
@@ -892,10 +894,19 @@ export function CaseDetailPage() {
                 className="w-full rounded-xl border border-[#E5E5E5] dark:border-[#3A3A3A] bg-white dark:bg-[#262626] p-3 text-sm font-normal text-[#0F0F0F] dark:text-white"
               />
             </label>
+            {releaseErr && (
+              <div className="notice-box error" role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
+                <span>{releaseErr}</span>
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2 pt-2">
               <PillButton
                 variant="white"
-                onClick={() => setShowReleaseModal(false)}
+                onClick={() => {
+                  setReleaseErr(null);
+                  setShowReleaseModal(false);
+                }}
                 disabled={releasing}
               >
                 {t('caseDetail.releaseCancel')}

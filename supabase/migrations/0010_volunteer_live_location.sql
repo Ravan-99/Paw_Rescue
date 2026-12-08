@@ -7,11 +7,11 @@
 CREATE TABLE IF NOT EXISTS public.volunteer_live_location (
   case_id uuid PRIMARY KEY REFERENCES public.reports(id) ON DELETE CASCADE,
   volunteer_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-  lat double precision NOT NULL CHECK (lat BETWEEN -90 AND 90),
-  lng double precision NOT NULL CHECK (lng BETWEEN -180 AND 180),
-  heading double precision CHECK (heading IS NULL OR (heading >= 0 AND heading <= 360)),
-  speed double precision CHECK (speed IS NULL OR speed >= 0),
-  accuracy double precision CHECK (accuracy IS NULL OR accuracy >= 0),
+  lat double precision NOT NULL CHECK (lat = lat AND lat BETWEEN -90 AND 90),
+  lng double precision NOT NULL CHECK (lng = lng AND lng BETWEEN -180 AND 180),
+  heading double precision CHECK (heading IS NULL OR (heading = heading AND heading >= 0 AND heading <= 360)),
+  speed double precision CHECK (speed IS NULL OR (speed = speed AND speed >= 0 AND speed < 'Infinity'::double precision)),
+  accuracy double precision CHECK (accuracy IS NULL OR (accuracy = accuracy AND accuracy >= 0 AND accuracy < 'Infinity'::double precision)),
   transport_mode text NOT NULL DEFAULT 'bike'
     CHECK (transport_mode IN ('walking', 'bike', 'car', 'rickshaw')),
   is_paused boolean NOT NULL DEFAULT false,
@@ -61,6 +61,7 @@ AS $$
             FROM public.rescue_assignments ra
             WHERE ra.report_id = p_case_id
               AND ra.volunteer_id = p_user_id
+              AND ra.completed_at IS NULL
           )
         )
     );
@@ -69,11 +70,13 @@ $$;
 REVOKE ALL ON FUNCTION public.can_access_case_live_location(uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.can_access_case_live_location(uuid, uuid) TO authenticated, service_role;
 
--- 3. RLS & privileges on public.volunteer_live_location
+-- 3. RLS & privileges on public.volunteer_live_location (read-only for participants; mutations go through service-role RPCs)
 ALTER TABLE public.volunteer_live_location ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON public.volunteer_live_location FROM PUBLIC, anon;
+REVOKE INSERT, UPDATE, DELETE ON public.volunteer_live_location FROM authenticated;
 GRANT ALL ON public.volunteer_live_location TO service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.volunteer_live_location TO authenticated;
+GRANT SELECT ON public.volunteer_live_location TO authenticated;
 
 DROP POLICY IF EXISTS volunteer_live_location_select_participant ON public.volunteer_live_location;
 CREATE POLICY volunteer_live_location_select_participant
@@ -83,62 +86,8 @@ CREATE POLICY volunteer_live_location_select_participant
   USING (public.can_access_case_live_location(case_id, auth.uid()));
 
 DROP POLICY IF EXISTS volunteer_live_location_insert_assigned ON public.volunteer_live_location;
-CREATE POLICY volunteer_live_location_insert_assigned
-  ON public.volunteer_live_location
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    volunteer_id = auth.uid()
-    AND EXISTS (
-      SELECT 1
-      FROM public.reports r
-      INNER JOIN public.rescue_assignments ra
-        ON ra.report_id = r.id
-      WHERE r.id = case_id
-        AND r.status IN ('Accepted', 'In Progress')
-        AND ra.volunteer_id = auth.uid()
-        AND ra.completed_at IS NULL
-    )
-  );
-
 DROP POLICY IF EXISTS volunteer_live_location_update_assigned ON public.volunteer_live_location;
-CREATE POLICY volunteer_live_location_update_assigned
-  ON public.volunteer_live_location
-  FOR UPDATE
-  TO authenticated
-  USING (
-    volunteer_id = auth.uid()
-    AND EXISTS (
-      SELECT 1
-      FROM public.reports r
-      INNER JOIN public.rescue_assignments ra
-        ON ra.report_id = r.id
-      WHERE r.id = case_id
-        AND r.status IN ('Accepted', 'In Progress')
-        AND ra.volunteer_id = auth.uid()
-        AND ra.completed_at IS NULL
-    )
-  )
-  WITH CHECK (
-    volunteer_id = auth.uid()
-    AND EXISTS (
-      SELECT 1
-      FROM public.reports r
-      INNER JOIN public.rescue_assignments ra
-        ON ra.report_id = r.id
-      WHERE r.id = case_id
-        AND r.status IN ('Accepted', 'In Progress')
-        AND ra.volunteer_id = auth.uid()
-        AND ra.completed_at IS NULL
-    )
-  );
-
 DROP POLICY IF EXISTS volunteer_live_location_delete_own_or_admin ON public.volunteer_live_location;
-CREATE POLICY volunteer_live_location_delete_own_or_admin
-  ON public.volunteer_live_location
-  FOR DELETE
-  TO authenticated
-  USING (volunteer_id = auth.uid() OR public.is_admin());
 
 -- 4. Auto-cleanup trigger when a report leaves active tracking statuses
 CREATE OR REPLACE FUNCTION public.cleanup_volunteer_live_location_on_report_status()
@@ -244,19 +193,20 @@ BEGIN
     RAISE EXCEPTION 'REPORT_NOT_FOUND';
   END IF;
 
-  IF p_lat IS NULL OR p_lat < -90 OR p_lat > 90 OR p_lng IS NULL OR p_lng < -180 OR p_lng > 180 THEN
+  IF p_lat IS NULL OR p_lat <> p_lat OR p_lat < -90 OR p_lat > 90
+     OR p_lng IS NULL OR p_lng <> p_lng OR p_lng < -180 OR p_lng > 180 THEN
     RAISE EXCEPTION 'INVALID_COORDINATES';
   END IF;
 
-  IF p_heading IS NOT NULL AND (p_heading < 0 OR p_heading > 360) THEN
+  IF p_heading IS NOT NULL AND (p_heading <> p_heading OR p_heading < 0 OR p_heading > 360) THEN
     RAISE EXCEPTION 'INVALID_HEADING';
   END IF;
 
-  IF p_speed IS NOT NULL AND p_speed < 0 THEN
+  IF p_speed IS NOT NULL AND (p_speed <> p_speed OR p_speed < 0 OR p_speed = 'Infinity'::double precision) THEN
     RAISE EXCEPTION 'INVALID_SPEED';
   END IF;
 
-  IF p_accuracy IS NOT NULL AND p_accuracy < 0 THEN
+  IF p_accuracy IS NOT NULL AND (p_accuracy <> p_accuracy OR p_accuracy < 0 OR p_accuracy = 'Infinity'::double precision) THEN
     RAISE EXCEPTION 'INVALID_ACCURACY';
   END IF;
 
@@ -267,13 +217,13 @@ BEGIN
 
   v_is_paused := COALESCE(p_is_paused, false);
   v_arrived := COALESCE(p_arrived, false);
-  v_client_ts := COALESCE(p_client_ts, now());
+  v_client_ts := LEAST(COALESCE(p_client_ts, now()), now() + interval '30 seconds');
 
   SELECT r.status
   INTO v_report_status
   FROM public.reports AS r
   WHERE r.id = p_case_id
-  FOR SHARE;
+  FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'REPORT_NOT_FOUND';
@@ -463,5 +413,7 @@ DO $$
 BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.volunteer_live_location;
 EXCEPTION
-  WHEN OTHERS THEN NULL;
+  WHEN duplicate_object THEN NULL;
+  WHEN OTHERS THEN
+    RAISE WARNING 'Could not add public.volunteer_live_location to supabase_realtime: %', SQLERRM;
 END $$;

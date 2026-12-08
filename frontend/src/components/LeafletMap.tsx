@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import type { GeoPoint } from '../lib/api';
 
 export interface LeafletMapMarker {
@@ -65,7 +66,13 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function isFiniteCoord(pt: { lat: number; lng: number } | null | undefined): pt is { lat: number; lng: number } {
+  return Boolean(pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lng));
+}
+
 function getMarkerColor(marker: LeafletMapMarker): string {
+  if (marker.status === 'Rescued') return '#0F766E';
+  if (marker.status === 'Cancelled') return '#64748B';
   if (marker.color) return marker.color;
   if (typeof marker.severity === 'number') {
     if (marker.severity >= 0.85) return '#DC2626';
@@ -80,8 +87,6 @@ function getMarkerColor(marker: LeafletMapMarker): string {
       return '#EA580C';
     case 'In Progress':
       return '#0F766E';
-    case 'Rescued':
-      return '#16A34A';
     default:
       return '#0F0F0F';
   }
@@ -108,7 +113,6 @@ function createTileLayer(variant: 'light' | 'dark'): L.TileLayer {
         attribution: '&copy; OpenStreetMap contributors, &copy; CARTO',
         subdomains: 'abcd',
         maxZoom: 20,
-        detectRetina: true,
       },
     );
   }
@@ -358,17 +362,20 @@ export function LeafletMap({
     tileLayerRef.current = nextTiles;
   }, [variant]);
 
-  // Center / zoom changes (when autoFollow and no fitBoundsPoints override)
+  // Center / zoom changes (skip when user manually panned off autoFollow)
+  const centerLat = center.lat;
+  const centerLng = center.lng;
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    if (fitBoundsPoints && fitBoundsPoints.length >= 2 && autoFollow) return;
+    if (!map || !autoFollow) return;
+    if (fitBoundsPoints && fitBoundsPoints.length >= 2) return;
+    if (!(Number.isFinite(centerLat) && Number.isFinite(centerLng))) return;
     programmaticMoveRef.current = true;
-    map.setView([center.lat, center.lng], zoom, { animate: true });
+    map.setView([centerLat, centerLng], zoom, { animate: true });
     setTimeout(() => {
       programmaticMoveRef.current = false;
     }, 50);
-  }, [autoFollow, center.lat, center.lng, fitBoundsPoints, zoom]);
+  }, [autoFollow, centerLat, centerLng, fitBoundsPoints, zoom]);
 
   // Auto-fit bounds (volunteer + target) respecting bottom sheet padding
   useEffect(() => {
@@ -408,10 +415,11 @@ export function LeafletMap({
 
     const renderMarkers = () => {
       layer.clearLayers();
-      const shouldCluster = clusterMarkers && map.getZoom() < 15 && markers.length > 3;
+      const validMarkers = markers.filter((m) => isFiniteCoord(m));
+      const shouldCluster = clusterMarkers && map.getZoom() < 15 && validMarkers.length > 3;
       const clusters = shouldCluster
-        ? clusterByPixelGrid(map, markers, 58)
-        : markers.map((m) => ({ lat: m.lat, lng: m.lng, markers: [m] }));
+        ? clusterByPixelGrid(map, validMarkers, 58)
+        : validMarkers.map((m) => ({ lat: m.lat, lng: m.lng, markers: [m] }));
 
       for (const cluster of clusters) {
         if (cluster.markers.length > 1) {
@@ -503,9 +511,10 @@ export function LeafletMap({
     const layer = routeLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    if (routePoints.length < 2) return;
+    const validRoute = routePoints.filter((pt) => isFiniteCoord(pt));
+    if (validRoute.length < 2) return;
 
-    const latlngs = routePoints.map((pt) => [pt.lat, pt.lng] as [number, number]);
+    const latlngs = validRoute.map((pt) => [pt.lat, pt.lng] as [number, number]);
 
     if (routeIsApprox) {
       L.polyline(latlngs, {

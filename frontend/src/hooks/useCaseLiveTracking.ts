@@ -84,8 +84,11 @@ export function useCaseLiveTracking({
   const currentPosRef = useRef<AnimatedVolunteerPosition | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const lastRouteOriginRef = useRef<GeoPoint | null>(null);
+  const lastRouteTargetRef = useRef<GeoPoint | null>(null);
   const lastRouteMsRef = useRef<number | null>(null);
   const lastRouteModeRef = useRef<TransportMode | null>(null);
+  const assignedVolunteerIdRef = useRef<string | null>(null);
+  const resyncSeqRef = useRef(0);
   const reconnectAttemptRef = useRef(0);
   const isActiveCase =
     reportStatus === 'Accepted' || reportStatus === 'In Progress';
@@ -196,8 +199,11 @@ export function useCaseLiveTracking({
       return;
     }
 
+    const seq = ++resyncSeqRef.current;
     try {
       const state = await fetchCaseLiveState(accessToken, reportId);
+      if (seq !== resyncSeqRef.current) return;
+      assignedVolunteerIdRef.current = state.assigned_volunteer?.id ?? null;
       setLiveState(state);
       const nextLoc =
         state.status === 'Accepted' || state.status === 'In Progress'
@@ -210,6 +216,7 @@ export function useCaseLiveTracking({
       );
       reconnectAttemptRef.current = 0;
     } catch (err) {
+      if (seq !== resyncSeqRef.current) return;
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         setConnectionState('unauthorized');
         setLiveLocation(null);
@@ -255,6 +262,10 @@ export function useCaseLiveTracking({
           if (disposed || !payload || typeof payload !== 'object') return;
           const p = payload as Partial<VolunteerLiveLocationSnapshot>;
           if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
+          const expectedVolunteer = assignedVolunteerIdRef.current;
+          if (expectedVolunteer && p.volunteer_id !== expectedVolunteer) {
+            return;
+          }
           const snapshot: VolunteerLiveLocationSnapshot = {
             case_id: p.case_id ?? reportId,
             volunteer_id: p.volunteer_id ?? '',
@@ -387,9 +398,15 @@ export function useCaseLiveTracking({
     const mode: TransportMode = liveLocation.transport_mode ?? 'bike';
     const now = Date.now();
     const modeChanged = lastRouteModeRef.current !== mode;
+    const prevTarget = lastRouteTargetRef.current;
+    const targetChanged =
+      !prevTarget ||
+      Math.abs(prevTarget.lat - effectiveTarget.lat) > 0.0002 ||
+      Math.abs(prevTarget.lng - effectiveTarget.lng) > 0.0002;
 
     const needsRecompute =
       modeChanged ||
+      targetChanged ||
       shouldRecomputeRoute(lastRouteOriginRef.current, currentOrigin, lastRouteMsRef.current, now, {
         deviationMeters: 50,
         maxAgeMs: 45000,
@@ -403,6 +420,7 @@ export function useCaseLiveTracking({
       .then((nextRoute) => {
         if (!controller.signal.aborted) {
           lastRouteOriginRef.current = currentOrigin;
+          lastRouteTargetRef.current = effectiveTarget;
           lastRouteMsRef.current = Date.now();
           lastRouteModeRef.current = mode;
           setRoute(nextRoute);

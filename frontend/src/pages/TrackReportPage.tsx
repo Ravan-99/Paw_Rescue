@@ -99,23 +99,34 @@ export function TrackReportPage() {
   const [problemSent, setProblemSent] = useState(false);
   const [thankSent, setThankSent] = useState(false);
 
-  const loadReport = useCallback(async () => {
-    if (!id) {
-      setErrorMsg(t('track.notFound'));
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const data = await fetchReportById(id, session?.access_token);
-      setReport(data);
-    } catch (err) {
-      setErrorMsg(err instanceof Error && err.message ? err.message : t('track.notFound'));
-    } finally {
-      setLoading(false);
-    }
-  }, [id, session?.access_token, t]);
+  const loadReport = useCallback(
+    async (silent = false) => {
+      if (!id) {
+        setErrorMsg(t('track.notFound'));
+        setLoading(false);
+        return;
+      }
+      if (!silent) {
+        setLoading(true);
+      }
+      setErrorMsg(null);
+      try {
+        const data = await fetchReportById(id, session?.access_token);
+        setReport(data);
+      } catch (err) {
+        if (!silent) {
+          setErrorMsg(
+            err instanceof Error && err.message ? err.message : t('track.notFound'),
+          );
+        }
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [id, session?.access_token, t],
+  );
 
   useEffect(() => {
     void loadReport();
@@ -156,13 +167,20 @@ export function TrackReportPage() {
   const { isLive: reportsRealtimeLive } = useRealtimeReports({
     onReportChange: (event) => {
       if (event.new && 'id' in event.new && event.new.id === id) {
-        void loadReport();
+        void loadReport(true);
         void resync();
       }
     },
   });
 
-  const effectiveStatus = liveState?.status ?? report?.status ?? 'Pending';
+  const effectiveStatus = useMemo(() => {
+    const rStatus = report?.status ?? 'Pending';
+    const lStatus = liveState?.status;
+    if (rStatus === 'Rescued' || rStatus === 'Cancelled' || rStatus === 'Pending') {
+      return rStatus;
+    }
+    return lStatus ?? rStatus;
+  }, [liveState?.status, report?.status]);
   const isPending = effectiveStatus === 'Pending';
   const isRescued = effectiveStatus === 'Rescued';
   const isCancelled = effectiveStatus === 'Cancelled';
@@ -469,7 +487,7 @@ export function TrackReportPage() {
               <button
                 type="button"
                 onClick={() => setSheetSnap(sheetSnap === 'full' ? 'half' : 'full')}
-                aria-label={t('track.sheetFull')}
+                aria-label={sheetSnap === 'full' ? t('track.sheetHalf') : t('track.sheetFull')}
                 className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#F4F4F4] dark:bg-[#262626] px-2.5 text-[11px] font-bold text-[#0F0F0F] dark:text-white cursor-pointer"
               >
                 {sheetSnap === 'full' ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
@@ -560,7 +578,7 @@ export function TrackReportPage() {
                     <p className="text-sm font-extrabold text-[#0F0F0F] dark:text-white truncate">
                       {volunteerName}
                     </p>
-                    {assignedVolunteer?.is_verified !== false && (
+                    {assignedVolunteer?.is_verified === true && (
                       <ShieldCheck
                         size={15}
                         className="text-[#0F766E] dark:text-[#5EEAD4] shrink-0"

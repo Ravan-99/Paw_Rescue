@@ -554,7 +554,9 @@ def update_live_location(report_id: str) -> tuple[Response, int]:
         live_location=VolunteerLiveLocationSnapshot.model_validate(snapshot),
         request_id=get_request_id(),
     )
-    return jsonify(response.model_dump()), 200
+    res = jsonify(response.model_dump())
+    res.headers["Cache-Control"] = "no-store"
+    return res, 200
 
 
 @reports_bp.get("/api/reports/<report_id>/live-state")
@@ -587,6 +589,12 @@ def get_report_live_state(report_id: str) -> tuple[Response, int]:
         if status_val in ("Accepted", "In Progress")
         else None
     )
+    if (
+        live_location_raw is not None
+        and assigned_volunteer_id
+        and str(live_location_raw.get("volunteer_id")) != str(assigned_volunteer_id)
+    ):
+        live_location_raw = None
 
     exact_location = (
         GeoPoint.model_validate(row["exact_location"])
@@ -614,7 +622,9 @@ def get_report_live_state(report_id: str) -> tuple[Response, int]:
         live_location=live_snapshot,
         request_id=get_request_id(),
     )
-    return jsonify(response.model_dump()), 200
+    res = jsonify(response.model_dump())
+    res.headers["Cache-Control"] = "no-store"
+    return res, 200
 
 
 @reports_bp.post("/api/reports/<report_id>/release")
@@ -640,4 +650,6 @@ def release_report(report_id: str) -> tuple[Response, int]:
         status=ReportStatus(released["status"]),
         request_id=get_request_id(),
     )
-    return jsonify(response.model_dump()), 200
+    res = jsonify(response.model_dump())
+    res.headers["Cache-Control"] = "no-store"
+    return res, 200

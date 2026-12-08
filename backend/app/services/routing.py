@@ -41,6 +41,7 @@ _MODE_URBAN_SPEED_KMH: dict[str, float] = {
 # Rickshaw uses cycling-regular geometry with an urban traffic factor.
 _RICKSHAW_DURATION_FACTOR = 1.25
 _GRID_STEP_DEGREES = 0.0005  # ~50 m grid cell
+_MAX_ROUTE_CACHE_ENTRIES = 500
 
 _ROUTE_CACHE: dict[tuple[float, float, float, float, str], tuple[float, dict[str, Any]]] = {}
 _CACHE_LOCK = threading.Lock()
@@ -202,8 +203,12 @@ def _fetch_osrm_route(
             return None
         distance_m = float(route["distance"])
         duration_s = float(route["duration"])
-        if mode == "rickshaw":
-            duration_s *= _RICKSHAW_DURATION_FACTOR
+        is_approx = False
+        if mode != "car":
+            # Public OSRM hosts driving profiles reliably; derive mode ETA from urban speed.
+            speed_kmh = _MODE_URBAN_SPEED_KMH[mode]
+            duration_s = (distance_m / 1000.0 / speed_kmh) * 3600.0
+            is_approx = True
         duration_s_int = max(1, round(duration_s)) if distance_m > 0 else 0
         duration_min = max(1, round(duration_s_int / 60.0)) if distance_m > 0 else 0
         return {
@@ -213,7 +218,7 @@ def _fetch_osrm_route(
             "duration_s": duration_s_int,
             "duration_min": duration_min,
             "mode": mode,
-            "is_approx": False,
+            "is_approx": is_approx,
             "provider": "osrm",
         }
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
@@ -276,6 +281,9 @@ def compute_route(
 
     if cache_ttl_seconds > 0:
         with _CACHE_LOCK:
+            if len(_ROUTE_CACHE) >= _MAX_ROUTE_CACHE_ENTRIES and cache_key not in _ROUTE_CACHE:
+                oldest_key = next(iter(_ROUTE_CACHE))
+                _ROUTE_CACHE.pop(oldest_key, None)
             _ROUTE_CACHE[cache_key] = (now + float(cache_ttl_seconds), dict(result))
 
     return {**result, "cached": False}

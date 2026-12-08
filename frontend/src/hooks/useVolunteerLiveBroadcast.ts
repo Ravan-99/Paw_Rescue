@@ -171,12 +171,18 @@ export function useVolunteerLiveBroadcast({
       };
     };
 
+    let disposed = false;
+
     const requestWakeLock = async () => {
-      if (!enabled || !isActiveCase || !isSharing || isPaused) return;
+      if (!enabled || !isActiveCase || !isSharing || isPaused || disposed) return;
       if (document.visibilityState !== 'visible') return;
       if (!nav.wakeLock) return;
       try {
         const sentinel = await nav.wakeLock.request('screen');
+        if (disposed) {
+          await sentinel.release().catch(() => {});
+          return;
+        }
         wakeLockRef.current = sentinel;
         setWakeLockActive(true);
         sentinel.addEventListener?.('release', () => {
@@ -215,6 +221,7 @@ export function useVolunteerLiveBroadcast({
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', onVisibilityChange);
       void releaseWakeLock();
     };
@@ -455,7 +462,6 @@ export function useVolunteerLiveBroadcast({
   }, [accessToken, isActiveCase, reportId, sendLocationSample]);
 
   const markArrivedOnScene = useCallback(async () => {
-    setArrivedMarked(true);
     if (!lastSampleRef.current || !reportId || !accessToken || !isActiveCase) return;
     await sendLocationSample({
       lat: lastSampleRef.current.lat,
@@ -468,6 +474,7 @@ export function useVolunteerLiveBroadcast({
       bypassThrottle: true,
       forcePersist: true,
     });
+    setArrivedMarked(true);
   }, [accessToken, isActiveCase, reportId, sendLocationSample]);
 
   const pushSimulatedSample = useCallback(

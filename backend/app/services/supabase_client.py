@@ -869,7 +869,7 @@ class SupabaseClient:
                 502,
             )
         resolved_status = str(row.get("new_status", new_status))
-        if resolved_status in {"Rescued", "Cancelled"}:
+        if resolved_status not in {"Accepted", "In Progress"}:
             self.delete_volunteer_live_location(report_id)
         return {
             "id": str(row["id"]),
@@ -1011,6 +1011,7 @@ class SupabaseClient:
         url, key = self._require_configured()
         params: dict[str, str | int] = {
             "report_id": f"eq.{report_id}",
+            "completed_at": "is.null",
             "select": (
                 "volunteer_id,accepted_at,completed_at,profiles(id,full_name,is_verified,role)"
             ),

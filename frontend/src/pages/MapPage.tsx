@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -180,8 +180,10 @@ export function MapPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [takenErrorMsg, setTakenErrorMsg] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadReports = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       let items: (PublicReportSummary | VolunteerReportDetail)[] = [];
@@ -205,6 +207,7 @@ export function MapPage() {
         items = res.items;
       }
 
+      if (seq !== loadSeqRef.current) return;
       if (items.length === 0 && statusFilter === 'ALL') {
         setReports(DEMO_MOCK_CASES);
         setIsDemoMode(true);
@@ -217,6 +220,7 @@ export function MapPage() {
         );
       }
     } catch {
+      if (seq !== loadSeqRef.current) return;
       const filteredMock =
         statusFilter === 'ALL'
           ? DEMO_MOCK_CASES
@@ -229,7 +233,9 @@ export function MapPage() {
           : filteredMock[0]?.id ?? null,
       );
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [isVerifiedRescuer, session?.access_token, statusFilter, userGpsLocation?.lat, userGpsLocation?.lng]);
 
@@ -450,7 +456,7 @@ export function MapPage() {
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
+                  aria-label={t('common.clear', { defaultValue: 'Clear search' })}
                   className="ml-1 text-[#5C5C5C] hover:text-[#0F0F0F] cursor-pointer"
                 >
                   <X size={14} />
