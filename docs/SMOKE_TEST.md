@@ -20,4 +20,8 @@ Use this checklist to verify a live Supabase + Flask + React PWA setup end-to-en
    - Sign back in as the verified volunteer -> open `/volunteer` -> toggle **On duty** + **Share location**.
    - Open `/cases/:id` for the new report -> verify Rescue Brief & equipment chips -> **Slide to accept** -> status becomes `Accepted`.
    - Progress status to `In Progress` -> `Rescued` -> verify the citizen's `/track/:id` page updates via Supabase Realtime without refreshing.
-5. **Privacy Check:** Open `GET http://127.0.0.1:5000/api/reports` without auth -> verify only `coarse_location` (~300–500 m) is returned and zero reporter email/phone fields appear.
+5. **Uber-Style Live Tracking & DEV Simulator:**
+   - As the verified volunteer on `/cases/:id` after accepting, confirm the top ETA/distance card, `"You are sharing your live location for Case #..."` banner, transport mode selector, and `"Open in Google Maps"` link appear.
+   - Expand the **DEV Volunteer GPS Simulator** (local dev only) -> select `Normal trip` (`2x`) -> click **Start simulation**; confirm the citizen's `/track/:id` bottom sheet switches from `"Looking for nearby volunteers..."` radar to the live moving marker, route polyline, volunteer badge (`first_name`, verified badge, mode), and `~X min away` ETA headline.
+   - Click **Stop sharing** on `/cases/:id` -> confirm `/track/:id` displays `"Volunteer location paused"`; click **Resume sharing** -> **Can't continue** (release back to Pending) OR **Mark rescued** -> confirm `public.volunteer_live_location` has 0 rows remaining for that `case_id` and `/track/:id` shows `"Animal rescued safely"`.
+6. **Privacy & Non-Participant Check:** Open `GET http://127.0.0.1:5000/api/reports` without auth -> verify only `coarse_location` (~300–500 m) is returned and zero reporter/volunteer live positions appear. Call `GET http://127.0.0.1:5000/api/reports/<id>/live-state` as an unrelated citizen or unaccepted volunteer -> confirm HTTP `403 FORBIDDEN`.
